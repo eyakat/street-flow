@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="ru">
+	<head>
+<link rel="apple-touch-icon" href="play.apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#080f17">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<script src="fflate.js"></script>
+<script>
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(console.warn);
+const baseFetch=window.fetch.bind(window);
+async function getParts(prefix,url,options){
+ const names=[0,1,2,3].map(i=>prefix+'-'+i+'.bin');
+ const parts=await Promise.all(names.map(async name=>{
+   const r=await baseFetch(new URL(name,url),options);
+   if(!r.ok)throw new Error('Не удалось загрузить '+name);
+   return r.arrayBuffer();
+ }));
+ return new Blob(parts);
+}
+window.fetch=async (input,options)=>{
+ const url=new URL(input instanceof Request?input.url:String(input),location.href);
+ if(url.origin===location.origin && url.pathname.endsWith('/play.wasm')){
+  const blob=await getParts('engine',url,options);
+  const bytes=typeof DecompressionStream==='function'
+    ?blob.stream().pipeThrough(new DecompressionStream('gzip'))
+    :fflate.gunzipSync(new Uint8Array(await blob.arrayBuffer()));
+  return new Response(bytes,{headers:{'Content-Type':'application/wasm','Content-Length':'39514754'}});
+ }
+
+ return baseFetch(input,options)
+}
+</script>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover">
+		<title>STREET FLOW — игра</title>
+		<style>
+html, body, #canvas {
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+html,body{width:100%;height:100%;position:fixed;inset:0;overscroll-behavior:none;}
+body {
+	color: white;
+	background-color: black;
+	overflow: hidden;
+	touch-action: none;
+}
+
+#canvas {
+	position:fixed;inset:0;
+	display: block;
+}
+
+#canvas:focus {
+	outline: none;
+}
+
+#status, #status-splash, #status-progress {
+	position: absolute;
+	left: 0;
+	right: 0;
+}
+
+#status, #status-splash {
+	top: 0;
+	bottom: 0;
+}
+
+#status {
+	background-color: #050a11;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	align-items: center;
+	visibility: hidden;
+}
+
+#status-splash {
+	max-height: 100%;
+	max-width: 100%;
+	margin: auto;
+}
+
+#status-splash.show-image--false {
+	display: none;
+}
+
+#status-splash.fullsize--true {
+	height: 100%;
+	width: 100%;
+	object-fit: contain;
+}
+
+#status-splash.use-filter--false {
+	image-rendering: pixelated;
+}
+
+#status-progress, #status-notice {
+	display: none;
+}
+
+#status-progress {
+	bottom: 10%;
+	width: 50%;
+	margin: 0 auto;
+}
+
+#status-notice {
+	background-color: #5b3943;
+	border-radius: 0.5rem;
+	border: 1px solid #9b3943;
+	color: #e0e0e0;
+	font-family: 'Noto Sans', 'Droid Sans', Arial, sans-serif;
+	line-height: 1.3;
+	margin: 0 2rem;
+	overflow: hidden;
+	padding: 1rem;
+	text-align: center;
+	z-index: 1;
+}
+		</style>
+		<link id="-gd-engine-icon" rel="icon" type="image/png" href="play.icon.png" />
+<link rel="apple-touch-icon" href="play.apple-touch-icon.png"/>
+
+	<style>
+#status::before{content:'STREET FLOW';font:bold italic 7vw system-ui;color:#fff4dc}progress{accent-color:#c9f35c}
+@media(orientation:portrait){body:after{content:'Поверните устройство горизонтально';position:fixed;inset:0;background:#09121cf5;color:#c9f35c;display:grid;place-items:center;z-index:99;font:600 19px system-ui;text-align:center;padding:32px}}
+</style><style>
+#flow-edit{position:fixed;inset:0;z-index:200;background:#07101bd9;display:grid;place-items:center;padding:16px;box-sizing:border-box;font:16px system-ui;touch-action:auto}
+#flow-edit form{width:min(440px,100%);box-sizing:border-box;background:#142433;color:white;border:1px solid #577084;border-radius:12px;padding:20px;box-shadow:0 12px 50px #0008}
+#flow-edit label{display:block;color:#c9f35c;margin-bottom:12px;font-weight:600}
+#flow-edit input{box-sizing:border-box;width:100%;padding:12px;font:18px system-ui;border:1px solid #526b80;background:#09121c;color:white;border-radius:6px;touch-action:auto}
+#flow-edit .actions{display:flex;gap:12px;margin-top:16px;justify-content:flex-end}
+#flow-edit button{font:600 16px system-ui;padding:10px 20px;border-radius:6px;border:0;background:#344555;color:white;touch-action:manipulation}
+#flow-edit button[type=submit]{background:#c9f35c;color:#09121c}
+body.editing{touch-action:auto}
+body.editing:after{display:none!important}
+</style>
+<script>
+window.StreetFlowInput={
+ mobile:/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1),
+ safeArea(){const p=document.createElement('div');p.style.cssText='position:fixed;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);';document.body.append(p);const c=getComputedStyle(p),a={w:innerWidth,h:innerHeight,left:parseFloat(c.paddingLeft)||0,right:parseFloat(c.paddingRight)||0,top:parseFloat(c.paddingTop)||0,bottom:parseFloat(c.paddingBottom)||0};p.remove();return JSON.stringify(a)},
+ open(value,placeholder,max,secret,callback){if(document.getElementById('flow-edit'))return;const el=document.createElement('div');el.id='flow-edit';el.innerHTML='<form><label for="flow-text">Ввод текста</label><input id="flow-text" autocomplete="off" autocapitalize="off" spellcheck="false"><div class="actions"><button type="button">Отмена</button><button type="submit">Готово</button></div></form>';const input=el.querySelector('input');input.value=value;input.placeholder=placeholder||'Введите текст';input.type=secret?'password':'text';input.maxLength=max;const form=el.querySelector('form');let done=false;const reposition=()=>{const v=window.visualViewport;if(v){el.style.height=v.height+'px';el.style.top=v.offsetTop+'px'}};const finish=ok=>{if(done)return;done=true;const txt=input.value;input.blur();window.visualViewport?.removeEventListener('resize',reposition);window.visualViewport?.removeEventListener('scroll',reposition);el.remove();document.body.classList.remove('editing');callback(ok,txt)};form.addEventListener('submit',e=>{e.preventDefault();finish(true)});el.querySelector('button').onclick=()=>finish(false);document.body.classList.add('editing');document.body.append(el);window.visualViewport?.addEventListener('resize',reposition);window.visualViewport?.addEventListener('scroll',reposition);reposition();input.focus();input.select()}
+};
+</script>
+</head>
+	<body>
+		<canvas id="canvas">
+			Your browser does not support the canvas tag.
+		</canvas>
+
+		<noscript>
+			Your browser does not support JavaScript.
+		</noscript>
+
+		<div id="status">
+			<img id="status-splash" class="show-image--false fullsize--true use-filter--true" src="play.png" alt="">
+			<progress id="status-progress"></progress>
+			<div id="status-notice"></div>
+		</div>
+
+		<script src="play.js"></script>
+		<script>
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"play","experimentalVK":true,"fileSizes":{"play.pck":400104,"play.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_THREADS_ENABLED = false;
+const engine = new Engine(GODOT_CONFIG);
+
+(function () {
+	const statusOverlay = document.getElementById('status');
+	const statusProgress = document.getElementById('status-progress');
+	const statusNotice = document.getElementById('status-notice');
+
+	let initializing = true;
+	let statusMode = '';
+
+	function setStatusMode(mode) {
+		if (statusMode === mode || !initializing) {
+			return;
+		}
+		if (mode === 'hidden') {
+			statusOverlay.remove();
+			initializing = false;
+			return;
+		}
+		statusOverlay.style.visibility = 'visible';
+		statusProgress.style.display = mode === 'progress' ? 'block' : 'none';
+		statusNotice.style.display = mode === 'notice' ? 'block' : 'none';
+		statusMode = mode;
+	}
+
+	function setStatusNotice(text) {
+		while (statusNotice.lastChild) {
+			statusNotice.removeChild(statusNotice.lastChild);
+		}
+		const lines = text.split('\n');
+		lines.forEach((line) => {
+			statusNotice.appendChild(document.createTextNode(line));
+			statusNotice.appendChild(document.createElement('br'));
+		});
+	}
+
+	function displayFailureNotice(err) {
+		console.error(err);
+		if (err instanceof Error) {
+			setStatusNotice(err.message);
+		} else if (typeof err === 'string') {
+			setStatusNotice(err);
+		} else {
+			setStatusNotice('An unknown error occurred.');
+		}
+		setStatusMode('notice');
+		initializing = false;
+	}
+
+	const missing = Engine.getMissingFeatures({
+		threads: GODOT_THREADS_ENABLED,
+	});
+
+	if (missing.length !== 0) {
+		if (GODOT_CONFIG['serviceWorker'] && GODOT_CONFIG['ensureCrossOriginIsolationHeaders'] && 'serviceWorker' in navigator) {
+			let serviceWorkerRegistrationPromise;
+			try {
+				serviceWorkerRegistrationPromise = navigator.serviceWorker.getRegistration();
+			} catch (err) {
+				serviceWorkerRegistrationPromise = Promise.reject(new Error('Service worker registration failed.'));
+			}
+			// There's a chance that installing the service worker would fix the issue
+			Promise.race([
+				serviceWorkerRegistrationPromise.then((registration) => {
+					if (registration != null) {
+						return Promise.reject(new Error('Service worker already exists.'));
+					}
+					return registration;
+				}).then(() => engine.installServiceWorker()),
+				// For some reason, `getRegistration()` can stall
+				new Promise((resolve) => {
+					setTimeout(() => resolve(), 2000);
+				}),
+			]).then(() => {
+				// Reload if there was no error.
+				window.location.reload();
+			}).catch((err) => {
+				console.error('Error while registering service worker:', err);
+			});
+		} else {
+			// Display the message as usual
+			const missingMsg = 'Error\nДля запуска 3D необходим WebGL 2. Открой игру в Safari или Chrome на поддерживаемом устройстве.\n';
+			displayFailureNotice(missingMsg + missing.join('\n'));
+		}
+	} else {
+		setStatusMode('progress');
+		engine.startGame({
+			'onProgress': function (current, total) {
+				if (current > 0 && total > 0) {
+					statusProgress.value = current;
+					statusProgress.max = total;
+				} else {
+					statusProgress.removeAttribute('value');
+					statusProgress.removeAttribute('max');
+				}
+			},
+		}).then(() => {
+			setStatusMode('hidden');
+		}, displayFailureNotice);
+	}
+}());
+		</script>
+	</body>
+</html>
+
