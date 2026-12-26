@@ -150,11 +150,11 @@ window.StreetFlowInput={
 </head>
 	<body>
 		<canvas id="canvas">
-			Your browser does not support the canvas tag.
+			Ваш браузер не поддерживает 3D-экран.
 		</canvas>
 
 		<noscript>
-			Your browser does not support JavaScript.
+			Включите JavaScript в браузере.
 		</noscript>
 
 		<div id="status">
@@ -165,7 +165,7 @@ window.StreetFlowInput={
 
 		<script src="play.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"play","experimentalVK":true,"fileSizes":{"play.pck":400104,"play.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"play","experimentalVK":true,"mainPack":"play-v2.pck","fileSizes":{"play-v2.pck":413736,"play.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 
@@ -248,7 +248,7 @@ const engine = new Engine(GODOT_CONFIG);
 			});
 		} else {
 			// Display the message as usual
-			const missingMsg = 'Error\nДля запуска 3D необходим WebGL 2. Открой игру в Safari или Chrome на поддерживаемом устройстве.\n';
+			const missingMsg = 'Ошибка\nДля запуска 3D необходим WebGL 2. Открой игру в Safari или Chrome на поддерживаемом устройстве.\n';
 			displayFailureNotice(missingMsg + missing.join('\n'));
 		}
 	} else {
