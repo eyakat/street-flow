@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000">
+<defs>
+ <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#313235"/><stop offset=".50" stop-color="#202124"/><stop offset="1" stop-color="#0d0e11"/></linearGradient>
+ <radialGradient id="light"><stop stop-color="#d5d8de" stop-opacity=".17"/><stop offset="1" stop-color="#d5d8de" stop-opacity="0"/></radialGradient>
+ <linearGradient id="metal" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#aaabae"/><stop offset=".2" stop-color="#58595c"/><stop offset=".5" stop-color="#27282b"/><stop offset=".76" stop-color="#818285"/><stop offset="1" stop-color="#2c2d30"/></linearGradient>
+ <linearGradient id="tire"><stop stop-color="#414245"/><stop offset=".45" stop-color="#1a1b1e"/><stop offset="1" stop-color="#0b0c0f"/></linearGradient>
+ <linearGradient id="deck" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#8d8e91"/><stop offset=".12" stop-color="#3c3d40"/><stop offset=".65" stop-color="#222326"/><stop offset="1" stop-color="#101114"/></linearGradient>
+ <linearGradient id="lime" x1="0" y1="0" x2="1" y2=".6"><stop stop-color="#f0f1f4"/><stop offset=".46" stop-color="#d5d8de"/><stop offset="1" stop-color="#86878a"/></linearGradient>
+ <filter id="blur"><feGaussianBlur stdDeviation="30"/></filter>
+ <pattern id="grid" width="42" height="42" patternUnits="userSpaceOnUse"><path d="M42 0H0V42" stroke="#a6a7aa" stroke-opacity=".09" fill="none"/></pattern>
+ <pattern id="grip" width="13" height="9" patternUnits="userSpaceOnUse"><path d="M0 0H6L13 9H7Z" fill="#8c8d90" opacity=".16"/></pattern>
+</defs>
+<rect width="1600" height="1000" fill="url(#bg)"/>
+<rect width="1600" height="1000" fill="url(#grid)" opacity=".55"/>
+<ellipse cx="1130" cy="520" rx="690" ry="490" fill="url(#light)"/>
+<path d="M1036 0H1230L1600 710V920H1510Z" fill="#d5d8de" opacity=".055"/>
+<path d="M1240 0H1252L1600 670V694Z" fill="#d5d8de" opacity=".45"/>
+<g opacity=".23" stroke="#6f7073" fill="none"><path d="M950 78H1470V722H950Z"/><circle cx="1200" cy="400" r="220"/><circle cx="1200" cy="400" r="180" stroke-dasharray="4 10"/><path d="M1170 83V128M1425 400H1469M950 400H995M1200 678V722"/></g>
+<path d="M0 766L1600 663V1000H0Z" fill="#121316"/>
+<path d="M0 889L1600 743M0 955L1600 812" stroke="#cecfd2" stroke-opacity=".12" stroke-width="5"/>
+<ellipse cx="1065" cy="833" rx="480" ry="77" fill="#000" opacity=".74" filter="url(#blur)"/>
+<!-- Original scooter concept, rendered as a premium vector product illustration. -->
+<g transform="translate(255 28) rotate(-5 960 650)">
+ <g transform="translate(645 764)"><circle r="111" fill="#16171a"/><circle r="103" fill="url(#tire)" stroke="#595a5d" stroke-width="4"/><circle r="78" fill="#313235" stroke="#0d0e11" stroke-width="9"/><circle r="59" stroke="#c1c2c5" stroke-width="5" fill="#2b2c2f"/><g stroke="#838487" stroke-width="7"><path d="M0-57V-18M57 0H18M0 57V18M-57 0H-18M40-40L14-14M40 40L14 14M-40 40L-14 14M-40-40L-14-14"/></g><circle r="20" fill="url(#metal)" stroke="#0d0e11" stroke-width="5"/><path d="M-91-28L-98-44M-73-62L-80-77M-43-86L-48-101M-12-93L-15-107M23-91L27-105M54-78L63-94M80-55L94-68M94-22L108-26M91 21L106 24M72 62L84 71M41 86L48 100M1 93L1 108M-42 85L-49 100M-77 57L-89 68M-94 24L-105 27" stroke="#0d0e11" stroke-width="7" stroke-linecap="round"/></g>
+ <g transform="translate(1264 733)"><circle r="111" fill="#16171a"/><circle r="103" fill="url(#tire)" stroke="#595a5d" stroke-width="4"/><circle r="78" fill="#313235" stroke="#0d0e11" stroke-width="9"/><circle r="59" stroke="#c1c2c5" stroke-width="5" fill="#2b2c2f"/><g stroke="#838487" stroke-width="7"><path d="M0-57V-18M57 0H18M0 57V18M-57 0H-18M40-40L14-14M40 40L14 14M-40 40L-14 14M-40-40L-14-14"/></g><circle r="20" fill="url(#metal)" stroke="#0d0e11" stroke-width="5"/><circle r="91" fill="none" stroke="#3d3e41" stroke-dasharray="14 12" stroke-width="8"/></g>
+ <!-- rear swing and suspension -->
+ <path d="M645 763L737 681 764 709 681 770Z" fill="url(#metal)" stroke="#111215" stroke-width="7"/>
+ <path d="M670 735L724 668" stroke="#8a8b8e" stroke-width="15" stroke-linecap="round"/><path d="M680 721L719 675" stroke="#d5d8de" stroke-width="25" stroke-dasharray="7 7"/>
+ <path d="M554 712Q589 651 650 650 707 650 739 697L722 708Q687 671 649 673 602 672 575 719Z" fill="url(#metal)" stroke="#232427" stroke-width="5"/>
+ <!-- deck with slight 3D perspective -->
+ <path d="M728 674L1117 656 1183 681 1149 716 733 738 705 709Z" fill="url(#deck)" stroke="#111215" stroke-width="7"/>
+ <path d="M728 674L1117 656 1183 681 747 702 705 691Z" fill="#535457"/>
+ <path d="M737 678L1105 663 1153 680 748 696 721 691Z" fill="#1b1c1f"/>
+ <path d="M737 678L1105 663 1153 680 748 696 721 691Z" fill="url(#grip)"/>
+ <path d="M743 716L1145 695 1155 704 745 727Z" fill="url(#lime)"/>
+ <path d="M780 709L1074 694" stroke="#727376" stroke-width="4"/>
+ <path d="M747 735L1138 715" stroke="#0b0c0f" stroke-width="8"/>
+ <!-- front fork and stem -->
+ <path d="M1142 680L1192 589 1233 586 1274 729 1242 751 1200 650 1174 707Z" fill="url(#metal)" stroke="#191a1d" stroke-width="7"/>
+ <path d="M1230 614L1264 731" stroke="#cdced1" stroke-width="12" stroke-linecap="round"/>
+ <path d="M1224 619L1238 682" stroke="#d5d8de" stroke-width="24" stroke-dasharray="8 8"/>
+ <path d="M1202 600L1140 235 1166 221 1236 588Z" fill="url(#metal)" stroke="#17181b" stroke-width="6" stroke-linejoin="round"/>
+ <path d="M1152 256L1211 576" stroke="url(#lime)" stroke-width="9" stroke-linecap="round"/>
+ <path d="M1195 574L1231 573 1242 618 1205 634Z" fill="#2f3033" stroke="#757679" stroke-width="5"/>
+ <path d="M1149 231L1117 181 1134 161 1170 229Z" fill="url(#metal)" stroke="#242528" stroke-width="5"/>
+ <path d="M1041 166L1250 159" stroke="#b4b5b8" stroke-width="19" stroke-linecap="round"/><path d="M1037 167L1091 165M1194 161L1251 159" stroke="#212225" stroke-width="27" stroke-linecap="round"/>
+ <path d="M1082 163L1091 179 1104 181" fill="none" stroke="#d2d3d6" stroke-width="7" stroke-linecap="round"/>
+ <path d="M1196 160L1183 178 1170 180" fill="none" stroke="#d2d3d6" stroke-width="7" stroke-linecap="round"/>
+ <path d="M1128 162L1163 160 1168 185 1131 188Z" fill="#232427" stroke="#737477" stroke-width="3"/><path d="M1137 169L1157 168 1159 178 1138 179Z" fill="#d5d8de"/>
+ <path d="M1143 220L1173 216 1182 250 1150 255Z" fill="#36373a" stroke="#757679" stroke-width="3"/><path d="M1151 221L1169 218 1172 236 1154 239Z" fill="#f7f8fb"/>
+ <path d="M1162 187Q1243 258 1197 367" fill="none" stroke="#121316" stroke-width="6" stroke-linecap="round"/>
+ <path d="M1173 676Q1208 619 1270 621 1320 622 1351 658L1334 674Q1307 644 1267 645 1220 645 1191 683Z" fill="url(#metal)" stroke="#111215" stroke-width="5"/>
+ <path d="M563 699L590 684" stroke="#848588" stroke-width="12" stroke-linecap="round"/>
+</g>
+<g fill="#aeafb2" font-family="system-ui,sans-serif" font-size="17" font-weight="600" letter-spacing="3"><text x="1092" y="82">STREET FLOW / PROJECT 01</text><text x="1102" y="936">ORIGINAL MODEL CONCEPT</text></g>
+<g stroke="#d5d8de" stroke-width="3" opacity=".7"><path d="M1092 102H1446"/><path d="M1103 902H1446"/></g>
+</svg>

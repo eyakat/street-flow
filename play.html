@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ru">
 	<head>
-<link rel="apple-touch-icon" href="play.apple-touch-icon.png">
+<link rel="apple-touch-icon" href="stunt-touch.png">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#080f17">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -68,7 +68,7 @@ window.fetch=async (input,options)=>{
 </script>
 		<meta charset="utf-8">
 		<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover">
-		<title>STREET FLOW — игра</title>
+		<title>STUNT CULT — игра</title>
 		<style>
 html, body, #canvas {
 	margin: 0;
@@ -99,7 +99,7 @@ body {
 	display: block;
 }
 
-#flow-native-sound{position:fixed;top:max(8px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:150;background:#c9f35c;color:#101719;border:0;border-radius:7px;padding:9px 15px;font:700 13px system-ui;white-space:nowrap;touch-action:manipulation;box-shadow:0 4px 18px #0008}
+#flow-native-sound{position:fixed;top:max(8px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:150;background:#d2d5da;color:#101719;border:0;border-radius:7px;padding:9px 15px;font:700 13px system-ui;white-space:nowrap;touch-action:manipulation;box-shadow:0 4px 18px #0008}
 #flow-native-sound[hidden]{display:none!important}
 #canvas:focus {
 	outline: none;
@@ -169,20 +169,20 @@ body {
 	z-index: 1;
 }
 		</style>
-		<link id="-gd-engine-icon" rel="icon" type="image/png" href="play.icon.png" />
-<link rel="apple-touch-icon" href="play.apple-touch-icon.png"/>
+		<link id="-gd-engine-icon" rel="icon" type="image/png" href="stunt-icon512.png" />
+<link rel="apple-touch-icon" href="stunt-touch.png"/>
 
 	<style>
-#status::before{content:'STREET FLOW';font:bold italic 7vw system-ui;color:#fff4dc}progress{accent-color:#c9f35c}
-@media(orientation:portrait){body:after{content:'Поверните устройство горизонтально';position:fixed;inset:0;background:#09121cf5;color:#c9f35c;display:grid;place-items:center;z-index:99;font:600 19px system-ui;text-align:center;padding:32px}}
+#status::before{content:'STUNT CULT';font:bold italic 7vw system-ui;color:#fff4dc}progress{accent-color:#d2d5da}
+@media(orientation:portrait){body:after{content:'Поверните устройство горизонтально';position:fixed;inset:0;background:#09121cf5;color:#d2d5da;display:grid;place-items:center;z-index:99;font:600 19px system-ui;text-align:center;padding:32px}}
 </style><style>
 #flow-edit{position:fixed;inset:0;z-index:200;background:#07101bd9;display:grid;place-items:center;padding:16px;box-sizing:border-box;font:16px system-ui;touch-action:auto}
 #flow-edit form{width:min(440px,100%);box-sizing:border-box;background:#142433;color:white;border:1px solid #577084;border-radius:12px;padding:20px;box-shadow:0 12px 50px #0008}
-#flow-edit label{display:block;color:#c9f35c;margin-bottom:12px;font-weight:600}
+#flow-edit label{display:block;color:#d2d5da;margin-bottom:12px;font-weight:600}
 #flow-edit input{box-sizing:border-box;width:100%;padding:12px;font:18px system-ui;border:1px solid #526b80;background:#09121c;color:white;border-radius:6px;touch-action:auto}
 #flow-edit .actions{display:flex;gap:12px;margin-top:16px;justify-content:flex-end}
 #flow-edit button{font:600 16px system-ui;padding:10px 20px;border-radius:6px;border:0;background:#344555;color:white;touch-action:manipulation}
-#flow-edit button[type=submit]{background:#c9f35c;color:#09121c}
+#flow-edit button[type=submit]{background:#d2d5da;color:#09121c}
 body.editing{touch-action:auto}
 body.editing:after{display:none!important}
 </style>
@@ -271,7 +271,7 @@ applyFlowSize();
 window.StreetFlowInput={
  roomCode(){const v=(new URLSearchParams(location.search).get('room')||'').toUpperCase();return /^[A-Z2-9]{6}$/.test(v)?v:''},
  fullscreen(){const root=document.documentElement;restoreFlowViewport();try{if(document.fullscreenElement){document.exitFullscreen?.();return}const f=root.requestFullscreen||root.webkitRequestFullscreen;if(f){Promise.resolve(f.call(root)).then(()=>{screen.orientation?.lock?.('landscape').catch(()=>{});restoreFlowViewport()}).catch(()=>{})}}catch(err){}},
- shareRoom(url,code){if(navigator.share){navigator.share({title:'STREET FLOW',text:'Присоединяйся к комнате '+code,url}).catch(()=>{});return}if(navigator.clipboard?.writeText){navigator.clipboard.writeText(url).catch(()=>window.prompt('Скопируй ссылку комнаты',url));return}window.prompt('Скопируй ссылку комнаты',url)},
+ shareRoom(url,code){if(navigator.share){navigator.share({title:'STUNT CULT',text:'Присоединяйся к комнате '+code,url}).catch(()=>{});return}if(navigator.clipboard?.writeText){navigator.clipboard.writeText(url).catch(()=>window.prompt('Скопируй ссылку комнаты',url));return}window.prompt('Скопируй ссылку комнаты',url)},
 
  mobile:/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1),
  safeArea(){const p=document.createElement('div');p.style.cssText='position:fixed;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);';document.body.append(p);const c=getComputedStyle(p),a={w:lastFlowWidth||innerWidth,h:lastFlowHeight||innerHeight,left:parseFloat(c.paddingLeft)||0,right:parseFloat(c.paddingRight)||0,top:parseFloat(c.paddingTop)||0,bottom:parseFloat(c.paddingBottom)||0};p.remove();return JSON.stringify(a)},
@@ -285,13 +285,15 @@ window.StreetFlowInput={
 (() => {
  const appleMobile=/iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
  const asset={
-  motor:'./sound-motor74.wav',air:'./sound-air74.wav',land:'./sound-land74.wav',
+  motor:'./sound-motor74.wav',combustion:'./sound-combustion75.wav',air:'./sound-air74.wav',land:'./sound-land74.wav',
   crash:'./sound-crash74.wav',scrape:'./sound-scrape74.wav'
  };
  const clamp=(v,min=0,max=1)=>Math.max(min,Math.min(max,Number(v)||0));
- let state={enabled:true,volume:.7,speed:0,throttle:0,scraping:false,bike:false,riding:false};
- function readState(enabled,volume,speed,throttle,scraping,bike,riding){
-  return {enabled:!!enabled,volume:clamp(volume),speed:clamp(speed,0,30),throttle:clamp(throttle),scraping:!!scraping,bike:!!bike,riding:!!riding};
+ let state={enabled:true,volume:.7,speed:0,throttle:0,scraping:false,bike:false,riding:false,combustion:false};
+ function readState(enabled,volume,speed,throttle,scraping,bike,riding,combustion=false,combustion9=undefined){
+  // Seven-argument 7.4 callers remain electric. New clients append the
+  // combustion flag; an optional ninth explicit argument also works.
+  return {enabled:!!enabled,volume:clamp(volume),speed:clamp(speed,0,30),throttle:clamp(throttle),scraping:!!scraping,bike:!!bike,riding:!!riding,combustion:(combustion9===undefined?combustion:combustion9)===true};
  }
  const enabledNow=()=>state.enabled&&state.volume>.001&&!document.hidden;
  function installGesture(fn){
@@ -342,7 +344,7 @@ window.StreetFlowInput={
     if(!response.ok)throw Error('audio unavailable');
     buffers[k]=await decode(await response.arrayBuffer());
    })).then(()=>{
-    loading=null;loop('motor');loop('air');apply();drainEffect();
+    loading=null;loop('motor');loop('combustion');loop('air');apply();drainEffect();
    });
    return loading;
   }
@@ -357,7 +359,7 @@ window.StreetFlowInput={
      unlocked=ctx.state==='running';apply();if(unlocked)drainEffect();
     });
     loadAssets();return true;
-   }catch(e){console.warn('Street Flow audio unavailable',e.message);ctx=null;master=null;effectsBus=null;return false}
+   }catch(e){console.warn('Stunt Cult audio unavailable',e.message);ctx=null;master=null;effectsBus=null;return false}
   }
   function apply(){
    if(!ctx||!master)return;
@@ -368,7 +370,13 @@ window.StreetFlowInput={
    smooth(effectsBus.gain,on?1:0,.04);
    if(nodes.motor){
     smooth(nodes.motor.source.playbackRate,clamp(.88+speed*.42+gas*.08+(state.bike?.045:0),.75,1.45),.19);
-    smooth(nodes.motor.gain.gain,.16+speed*.56+gas*.22,.14);
+    smooth(nodes.motor.gain.gain,state.combustion?0:.16+speed*.56+gas*.22,.14);
+   }
+   if(nodes.combustion){
+    // Exhaust bed has its own RPM-like dynamics; switch through gain ramps
+    // instead of recreating sources or letting both engines remain audible.
+    smooth(nodes.combustion.source.playbackRate,clamp(.82+speed*.54+gas*.24,.76,1.65),.24);
+    smooth(nodes.combustion.gain.gain,state.combustion?.29+speed*.42+gas*.19:0,.14);
    }
    if(nodes.air){
     smooth(nodes.air.source.playbackRate,.88+speed*.27,.24);
@@ -423,9 +431,9 @@ window.StreetFlowInput={
   window.addEventListener('pagehide',()=>{forceSilent=true;pendingEffect=null;apply()});
   window.addEventListener('pageshow',()=>{if(!document.hidden){forceSilent=false;apply()}});
   window.StreetFlowAudio={
-   update(enabled,volume,speed,throttle,scraping,bike,riding){
+   update(enabled,volume,speed,throttle,scraping,bike,riding,combustion=false,combustion9=undefined){
     const old=state.scraping;
-    state=readState(enabled,volume,speed,throttle,scraping,bike,riding);
+    state=readState(enabled,volume,speed,throttle,scraping,bike,riding,combustion,combustion9);
     if(state.enabled&&!document.hidden)forceSilent=false;
     if(!enabledNow())pendingEffect=null;
     apply();hitScrape(old,play);
@@ -443,9 +451,15 @@ window.StreetFlowInput={
   try{if(navigator.audioSession&&navigator.audioSession.type!=='playback')navigator.audioSession.type='playback'}catch{}
  }
  mediaSession();
- let motor=null,fx={},button=null,confirmed=false,blocked=false,pending=false;
+ let fx={},button=null;
+ const motors={
+  electric:{audio:null,confirmed:false,blocked:false,pending:false,pausedByUs:false},
+  combustion:{audio:null,confirmed:false,blocked:false,pending:false,pausedByUs:false}
+ };
+ const selectedKey=()=>state.combustion?'combustion':'electric';
+ const selected=()=>motors[selectedKey()];
  let lastTap=0,fxPrimed=false,forceSilent=false,testUntil=0,testTimer=0;
- let generation=0,pausedByUs=false,lastFxPrime=0;
+ let generation=0,lastFxPrime=0;
  const fxPrimeAttempts={};
  const fxPending=new Set(),fxBlocked=new Set();
  function makeAudio(src,loop){
@@ -456,14 +470,16 @@ window.StreetFlowInput={
   return a;
  }
  function ensure(){
-  if(!motor){
-   motor=makeAudio(asset.motor,true);
-   // An unexpected native interruption is recovered by the next real tap,
-   // not a flood of untrusted playback requests each physics update.
-   motor.addEventListener?.('pause',()=>{
-    if(!pausedByUs&&wanted()&&!pending){blocked=true;showButton()}
+  for(const [key,slot] of Object.entries(motors)){
+   if(slot.audio)continue;
+   const a=makeAudio(key==='combustion'?asset.combustion:asset.motor,true);
+   slot.audio=a;
+   // No source swaps. Each native element is unlocked independently and
+   // an interrupted selected engine waits for the next real gesture.
+   a.addEventListener?.('pause',()=>{
+    if(!slot.pausedByUs&&selectedKey()===key&&wanted()&&!slot.pending){slot.blocked=true;showButton()}
    });
-   motor.addEventListener?.('error',()=>{blocked=true;showButton()});
+   a.addEventListener?.('error',()=>{slot.blocked=true;if(selectedKey()===key)showButton()});
   }
   if(!fx.land){
    for(const name of ['land','crash','scrape'])fx[name]=makeAudio(asset[name],false);
@@ -476,9 +492,15 @@ window.StreetFlowInput={
  function wanted(){
   return enabledNow()&&!forceSilent&&(state.riding||Date.now()<testUntil);
  }
- function pauseMotor(){
-  if(motor&&!motor.paused){pausedByUs=true;try{motor.pause()}finally{pausedByUs=false}}
+ function pauseMotor(slot){
+  const a=slot.audio;
+  if(!a)return;
+  // Mute even a delayed play promise before it can produce an obsolete
+  // second motor for a different vehicle after a mode change.
+  if(!a.muted)a.muted=true;
+  if(!a.paused){slot.pausedByUs=true;try{a.pause()}finally{slot.pausedByUs=false}}
  }
+ function pauseAllMotors(){for(const slot of Object.values(motors))pauseMotor(slot)}
  function stopEffects(){
   for(const a of Object.values(fx))if(a&&!a.paused)a.pause();
  }
@@ -491,7 +513,7 @@ window.StreetFlowInput={
     if(e?.isTrusted===false)return;
     e.preventDefault();e.stopPropagation();
     if(!enabledNow())return;
-    mediaSession();forceSilent=false;blocked=false;ensure();
+    mediaSession();forceSilent=false;selected().blocked=false;ensure();
     // A short audible motor check when in the menu, continuous if racing.
     if(!state.riding){
      testUntil=Date.now()+850;
@@ -502,8 +524,9 @@ window.StreetFlowInput={
    });
    document.body.appendChild(button);
   }
-  button.textContent=blocked?'ВОССТАНОВИТЬ ЗВУК':'ВКЛЮЧИТЬ ЗВУК';
-  button.hidden=!enabledNow()||(confirmed&&!blocked);
+  const slot=selected();
+  button.textContent=slot.blocked?'ВОССТАНОВИТЬ ЗВУК':'ВКЛЮЧИТЬ ЗВУК';
+  button.hidden=!enabledNow()||(slot.confirmed&&!slot.blocked);
  }
  function primeEffects(explicit=false){
   const now=Date.now();
@@ -526,24 +549,26 @@ window.StreetFlowInput={
   }
  }
  function playMotor(trusted=false){
-  if(!wanted()||pending||(!trusted&&(!confirmed||blocked)))return;
+  if(!wanted())return;
+  const key=selectedKey(),slot=selected();
+  if(slot.pending||(!trusted&&(!slot.confirmed||slot.blocked)))return;
   ensure();
-  if(!motor.paused){confirmed=true;blocked=false;showButton();return}
-  pending=true;motor.muted=false;volume(motor,state.volume);
+  const a=slot.audio;
+  for(const [otherKey,other] of Object.entries(motors))if(otherKey!==key)pauseMotor(other);
+  if(!a.paused){a.muted=false;slot.confirmed=true;slot.blocked=false;showButton();return}
+  slot.pending=true;a.muted=false;volume(a,state.volume);
   const ticket=generation;
   try{
-   Promise.resolve(motor.play()).then(()=>{
-    pending=false;
-    // If a pause/mute occurred while play() was pending, its old promise
-    // cannot restart audio over a newer state.
-    confirmed=true;blocked=false;
-    if(!wanted())pauseMotor();
+   Promise.resolve(a.play()).then(()=>{
+    slot.pending=false;slot.confirmed=true;slot.blocked=false;
+    if(!wanted()||selectedKey()!==key)pauseMotor(slot);
+    else a.muted=false;
     showButton();
    }).catch(()=>{
-    pending=false;
-    if(ticket===generation&&wanted()){blocked=true;showButton()}
+    slot.pending=false;
+    if(ticket===generation&&wanted()&&selectedKey()===key){slot.blocked=true;showButton()}
    });
-  }catch{pending=false;if(wanted()){blocked=true;showButton()}}
+  }catch{slot.pending=false;if(wanted()&&selectedKey()===key){slot.blocked=true;showButton()}}
  }
  function playEffect(name,v){
   if(!enabledNow()||forceSilent)return;
@@ -561,12 +586,16 @@ window.StreetFlowInput={
   }catch{fxPending.delete(name);fxBlocked.add(name)}
  }
  function sync(){
+  const key=selectedKey();
+  for(const [otherKey,other] of Object.entries(motors))if(otherKey!==key)pauseMotor(other);
   if(wanted()){
-   ensure();volume(motor,state.volume);
-   // A running motor is not restarted when gas is tapped, rider stops,
-   // or speed fluctuates. All samples play at a fixed native rate.
-   if(motor.paused&&confirmed&&!blocked)playMotor(false);
-  }else pauseMotor();
+   ensure();
+   const slot=selected(),a=slot.audio;
+   volume(a,state.volume);
+   // A running selected motor is not restarted at zero gas/speed.
+   // Inactive motor stays muted/stopped even if its promise arrives later.
+   if(a.paused&&slot.confirmed&&!slot.blocked)playMotor(false);
+  }else pauseAllMotors();
   if(!enabledNow()||forceSilent)stopEffects();
   showButton();
  }
@@ -575,13 +604,14 @@ window.StreetFlowInput={
   const now=Date.now();
   if(lastTap&&now-lastTap<190)return;
   lastTap=now;forceSilent=false;mediaSession();ensure();primeEffects();
-  if(motor.paused&&!pending){blocked=false;playMotor(true)}
+  const slot=selected();
+  if(slot.audio.paused&&!slot.pending){slot.blocked=false;playMotor(true)}
  }
  installGesture(trustedTap);
  document.addEventListener('DOMContentLoaded',()=>{ensure();showButton()});
  function background(){
   generation++;forceSilent=true;testUntil=0;clearTimeout(testTimer);
-  pauseMotor();stopEffects();showButton();
+  pauseAllMotors();stopEffects();showButton();
  }
  function foreground(){
   forceSilent=false;mediaSession();
@@ -593,15 +623,17 @@ window.StreetFlowInput={
  window.addEventListener('pagehide',background);
  window.addEventListener('pageshow',()=>{if(!document.hidden)foreground()});
  window.StreetFlowAudio={
-  update(enabled,volumeValue,speed,throttle,scraping,bike,riding){
-   const old=state.scraping,wasWanted=wanted();
-   state=readState(enabled,volumeValue,speed,throttle,scraping,bike,riding);
+  update(enabled,volumeValue,speed,throttle,scraping,bike,riding,combustion=false,combustion9=undefined){
+   const old=state.scraping,wasWanted=wanted(),wasKey=selectedKey();
+   state=readState(enabled,volumeValue,speed,throttle,scraping,bike,riding,combustion,combustion9);
    if(state.enabled&&!document.hidden)forceSilent=false;
-   if(wasWanted&&!wanted())generation++;
+   if(wasKey!==selectedKey()){
+    generation++;lastTap=0;pauseMotor(motors[wasKey]);
+   }else if(wasWanted&&!wanted())generation++;
    sync();hitScrape(old,playEffect);
   },
   effect(kind,v){playEffect(Number(kind)===1?'crash':'land',v)},
-  silence(){generation++;state.riding=false;forceSilent=true;testUntil=0;clearTimeout(testTimer);pauseMotor();stopEffects();showButton()}
+  silence(){generation++;state.riding=false;forceSilent=true;testUntil=0;clearTimeout(testTimer);pauseAllMotors();stopEffects();showButton()}
  };
 })();
 </script>
@@ -616,7 +648,7 @@ window.StreetFlowInput={
 		</noscript>
 
 		<div id="status">
-			<img id="status-splash" class="show-image--false fullsize--true use-filter--true" src="play.png" alt="">
+			<img id="status-splash" class="show-image--false fullsize--true use-filter--true" src="stunt-splash.png" alt="">
 			<progress id="status-progress"></progress>
 			<div id="status-notice"></div>
 		</div>
@@ -632,7 +664,7 @@ if(flowIsIPhone&&flowCanvas){
  const originalFocus=flowCanvas.focus.bind(flowCanvas);
  flowCanvas.focus=(options)=>originalFocus({...options,preventScroll:true});
 }
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"play","experimentalVK":true,"mainPack":"play-v74.pck","fileSizes":{"play-v74.pck":605744,"play.wasm":39514754},"focusCanvas":false,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"play","experimentalVK":true,"mainPack":"play-v75.pck","fileSizes":{"play-v75.pck":633472,"play.wasm":39514754},"focusCanvas":false,"gdextensionLibs":[],"godotPoolSize":4};
 GODOT_CONFIG.focusCanvas=!flowIsIPhone;
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
