@@ -65,6 +65,8 @@ body {
 	display: block;
 }
 
+#flow-native-sound{position:fixed;top:max(8px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:150;background:#c9f35c;color:#101719;border:0;border-radius:7px;padding:9px 15px;font:700 13px system-ui;white-space:nowrap;touch-action:manipulation;box-shadow:0 4px 18px #0008}
+#flow-native-sound[hidden]{display:none!important}
 #canvas:focus {
 	outline: none;
 }
@@ -299,7 +301,7 @@ window.StreetFlowAudio=(()=>{
    Promise.resolve(ready).then(()=>{unlocked=ctx.state==='running';apply()}).catch(()=>{unlocked=false});
   }catch{unlocked=false}
  }
- for(const event of ['pointerdown','touchstart','touchend','click','keydown'])window.addEventListener(event,unlock,{capture:true,passive:true});
+ if(!(/iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)))for(const event of ['pointerdown','touchstart','touchend','click','keydown'])window.addEventListener(event,unlock,{capture:true,passive:true});
  document.addEventListener('visibilitychange',()=>{if(document.hidden){if(master)smooth(master.gain,0,.02);if(effectsBus)smooth(effectsBus.gain,0,.02)}else apply()});
  return {
   update(enabled,volume,speed,throttle,scraping,bike,riding){
@@ -318,6 +320,106 @@ window.StreetFlowAudio=(()=>{
    }catch{}
   },
   silence(){state.riding=false;if(master)smooth(master.gain,0,.02);if(effectsBus)smooth(effectsBus.gain,0,.02)}
+ };
+})();
+
+/* iOS uses actual decoded media files instead of a Web Audio graph.
+   A real trusted tap starts the media player; no music or microphone. */
+(()=>{
+ const appleMobile=/iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+ if(!appleMobile)return;
+ function mediaSession(){
+  // WebKit supports the playback audio session starting with iOS 17.
+  try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch{}
+ }
+ mediaSession();
+ const clamp=(v,min=0,max=1)=>Math.max(min,Math.min(max,Number(v)||0));
+ let state={enabled:true,volume:.8,speed:0,throttle:0,scraping:false,bike:false,riding:false};
+ let motor=null,fx=null,locked=false,started=false,confirmed=false,attempting=false,button=null,lastTap=0;
+ function makeAudio(src,loop){
+  const a=new Audio(src);a.preload='auto';a.loop=loop;a.muted=false;
+  a.setAttribute('playsinline','');a.setAttribute('webkit-playsinline','');
+  try{a.preservesPitch=false;a.webkitPreservesPitch=false}catch{}
+  return a;
+ }
+ function ensure(){
+  if(!motor)motor=makeAudio('./sound-motor.mp3',true);
+  if(!fx)fx=makeAudio('./sound-land.mp3',false);
+ }
+ function showButton(force=false){
+  if(!document.body)return;
+  if(!button){
+   button=document.createElement('button');button.type='button';button.id='flow-native-sound';
+   button.textContent='ВКЛЮЧИТЬ ЗВУК';
+   button.setAttribute('aria-label','Включить и проверить звук');
+   button.addEventListener('click',e=>{
+    e.preventDefault();e.stopPropagation();mediaSession();ensure();locked=false;
+    // This call is directly in the actual DOM click, not a later game tick.
+    playEffect(0,state.volume,true);
+    if(state.riding)playEngine(true);
+   });
+   document.body.appendChild(button);
+  }
+  button.hidden=!state.enabled||document.hidden||(!force&&(confirmed&&!locked));
+ }
+ function playEffect(kind,volume,explicit=false){
+  if(!state.enabled||document.hidden)return;
+  ensure();mediaSession();
+  const src=Number(kind)===1?'./sound-crash.mp3':'./sound-land.mp3';
+  if(!fx.src.endsWith(src.slice(1)))fx.src=src;
+  fx.volume=clamp(Math.max(.3,volume));fx.muted=false;
+  try{fx.currentTime=0}catch{}
+  try{
+   const p=fx.play();
+   Promise.resolve(p).then(()=>{confirmed=true;locked=false;showButton()}).catch(()=>{locked=true;showButton(true)});
+  }catch{locked=true;showButton(true)}
+ }
+ function playEngine(trusted=false){
+  if(!state.enabled||!state.riding||document.hidden||state.volume<=.001||attempting)return;
+  ensure();if(!motor.paused){confirmed=true;showButton();return}
+  if(locked&&!trusted)return;
+  attempting=true;mediaSession();motor.muted=false;motor.volume=clamp(Math.max(.3,state.volume));
+  try{
+   Promise.resolve(motor.play()).then(()=>{
+    attempting=false;started=true;confirmed=true;locked=false;
+    if(!state.enabled||!state.riding||document.hidden)motor.pause();
+    showButton();
+   }).catch(()=>{attempting=false;locked=true;showButton(true)});
+  }catch{attempting=false;locked=true;showButton(true)}
+ }
+ function sync(){
+  if(!motor)return;
+  const audible=state.enabled&&state.riding&&state.volume>.001&&!document.hidden;
+  const active=audible&&(state.speed>.35||state.throttle>.03);
+  if(!audible||!active){
+   if(!motor.paused)motor.pause();
+   if(!state.enabled&&fx&&!fx.paused)fx.pause();
+   return;
+  }
+  const speed=clamp(state.speed/27);
+  motor.playbackRate=clamp(.78+speed*.76+clamp(state.throttle)*.18+(state.bike?.08:0),.65,1.85);
+  motor.volume=clamp(state.volume*(.57+speed*.30+clamp(state.throttle)*.13));
+  if(motor.paused)playEngine(false);
+ }
+ function trustedTap(e){
+  if(e&&e.isTrusted===false)return;
+  mediaSession();ensure();locked=false;lastTap=Date.now();
+  if(state.riding&&state.enabled)playEngine(true);
+ }
+ for(const name of ['pointerdown','touchstart','touchend','click','keydown'])window.addEventListener(name,trustedTap,{capture:true,passive:true});
+ document.addEventListener('DOMContentLoaded',()=>showButton(true));
+ document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){if(motor)motor.pause();if(fx)fx.pause()}
+  else{mediaSession();locked=false;showButton(!confirmed);sync()}
+ });
+ window.StreetFlowAudio={
+  update(enabled,volume,speed,throttle,scraping,bike,riding){
+   state={enabled:!!enabled,volume:clamp(volume),speed:Math.max(0,Number(speed)||0),throttle:clamp(throttle),scraping:!!scraping,bike:!!bike,riding:!!riding};
+   if(state.enabled&&state.riding)ensure();
+   sync();showButton(!confirmed||locked);
+  },
+  effect(kind,volume){playEffect(kind,volume)},
+  silence(){state.riding=false;if(motor)motor.pause();if(fx)fx.pause();showButton(false)}
  };
 })();
 </script>
