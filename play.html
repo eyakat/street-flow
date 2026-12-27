@@ -42,7 +42,7 @@ html, body, #canvas {
 	border: 0;
 }
 
-html,body{width:100%;height:100%;height:100dvh;position:fixed;inset:0;overscroll-behavior:none;}
+html,body{width:100%;height:100%;height:100dvh;position:fixed;inset:0;overscroll-behavior:none;background:#090d12;}
 body {
 	color: white;
 	background-color: black;
@@ -51,7 +51,7 @@ body {
 }
 
 #canvas {
-	position:fixed;left:0;top:0;
+	position:fixed;left:0;top:0;right:0;bottom:0;
 	width:var(--flow-w,100vw)!important;
 	height:var(--flow-h,100dvh)!important;
 	max-width:none;max-height:none;object-fit:fill;
@@ -147,7 +147,7 @@ body.editing:after{display:none!important}
 let lastFlowSize='';
 function resizeFlow(){
  if(document.body?.classList.contains('editing'))return;
- const vv=window.visualViewport,w=Math.round(vv?.width||innerWidth),h=Math.round(vv?.height||innerHeight);
+ const vv=window.visualViewport,w=Math.round(Math.max(vv?.width||0,innerWidth,document.documentElement.clientWidth||0)),h=Math.round(vv?.height||innerHeight);
  const key=w+'x'+h;if(key===lastFlowSize)return;lastFlowSize=key;
  document.documentElement.style.setProperty('--flow-w',w+'px');document.documentElement.style.setProperty('--flow-h',h+'px');
  requestAnimationFrame(()=>window.dispatchEvent(new Event('resize')));
@@ -181,7 +181,7 @@ window.StreetFlowInput={
 
 		<script src="play.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"play","experimentalVK":true,"mainPack":"play-v51.pck","fileSizes":{"play-v51.pck":503720,"play.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"play","experimentalVK":true,"mainPack":"play-v6.pck","fileSizes":{"play-v6.pck":538624,"play.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 
