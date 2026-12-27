@@ -42,7 +42,7 @@ html, body, #canvas {
 	border: 0;
 }
 
-html,body{width:100%;height:100%;position:fixed;inset:0;overscroll-behavior:none;}
+html,body{width:100%;height:100%;height:100dvh;position:fixed;inset:0;overscroll-behavior:none;}
 body {
 	color: white;
 	background-color: black;
@@ -51,7 +51,10 @@ body {
 }
 
 #canvas {
-	position:fixed;inset:0;
+	position:fixed;left:0;top:0;
+	width:var(--flow-w,100vw)!important;
+	height:var(--flow-h,100dvh)!important;
+	max-width:none;max-height:none;object-fit:fill;
 	display: block;
 }
 
@@ -141,10 +144,23 @@ body.editing{touch-action:auto}
 body.editing:after{display:none!important}
 </style>
 <script>
+let lastFlowSize='';
+function resizeFlow(){
+ if(document.body?.classList.contains('editing'))return;
+ const vv=window.visualViewport,w=Math.round(vv?.width||innerWidth),h=Math.round(vv?.height||innerHeight);
+ const key=w+'x'+h;if(key===lastFlowSize)return;lastFlowSize=key;
+ document.documentElement.style.setProperty('--flow-w',w+'px');document.documentElement.style.setProperty('--flow-h',h+'px');
+ requestAnimationFrame(()=>window.dispatchEvent(new Event('resize')));
+}
+window.addEventListener('resize',resizeFlow,{passive:true});window.visualViewport?.addEventListener('resize',resizeFlow,{passive:true});document.addEventListener('DOMContentLoaded',resizeFlow);resizeFlow();
 window.StreetFlowInput={
+ roomCode(){const v=(new URLSearchParams(location.search).get('room')||'').toUpperCase();return /^[A-Z2-9]{6}$/.test(v)?v:''},
+ fullscreen(){const root=document.documentElement;try{if(document.fullscreenElement){document.exitFullscreen?.();return}const f=root.requestFullscreen||root.webkitRequestFullscreen;if(f){Promise.resolve(f.call(root)).then(()=>{screen.orientation?.lock?.('landscape').catch(()=>{});resizeFlow()}).catch(()=>{})}}catch(err){}},
+ shareRoom(url,code){if(navigator.share){navigator.share({title:'STREET FLOW',text:'Присоединяйся к комнате '+code,url}).catch(()=>{});return}if(navigator.clipboard?.writeText){navigator.clipboard.writeText(url).catch(()=>window.prompt('Скопируй ссылку комнаты',url));return}window.prompt('Скопируй ссылку комнаты',url)},
+
  mobile:/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1),
- safeArea(){const p=document.createElement('div');p.style.cssText='position:fixed;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);';document.body.append(p);const c=getComputedStyle(p),a={w:innerWidth,h:innerHeight,left:parseFloat(c.paddingLeft)||0,right:parseFloat(c.paddingRight)||0,top:parseFloat(c.paddingTop)||0,bottom:parseFloat(c.paddingBottom)||0};p.remove();return JSON.stringify(a)},
- open(value,placeholder,max,secret,callback){if(document.getElementById('flow-edit'))return;const el=document.createElement('div');el.id='flow-edit';el.innerHTML='<form><label for="flow-text">Ввод текста</label><input id="flow-text" autocomplete="off" autocapitalize="off" spellcheck="false"><div class="actions"><button type="button">Отмена</button><button type="submit">Готово</button></div></form>';const input=el.querySelector('input');input.value=value;input.placeholder=placeholder||'Введите текст';input.type=secret?'password':'text';input.maxLength=max;const form=el.querySelector('form');let done=false;const reposition=()=>{const v=window.visualViewport;if(v){el.style.height=v.height+'px';el.style.top=v.offsetTop+'px'}};const finish=ok=>{if(done)return;done=true;const txt=input.value;input.blur();window.visualViewport?.removeEventListener('resize',reposition);window.visualViewport?.removeEventListener('scroll',reposition);el.remove();document.body.classList.remove('editing');callback(ok,txt)};form.addEventListener('submit',e=>{e.preventDefault();finish(true)});el.querySelector('button').onclick=()=>finish(false);document.body.classList.add('editing');document.body.append(el);window.visualViewport?.addEventListener('resize',reposition);window.visualViewport?.addEventListener('scroll',reposition);reposition();input.focus();input.select()}
+ safeArea(){const p=document.createElement('div');p.style.cssText='position:fixed;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);';document.body.append(p);const c=getComputedStyle(p),a={w:window.visualViewport?.width||innerWidth,h:window.visualViewport?.height||innerHeight,left:parseFloat(c.paddingLeft)||0,right:parseFloat(c.paddingRight)||0,top:parseFloat(c.paddingTop)||0,bottom:parseFloat(c.paddingBottom)||0};p.remove();return JSON.stringify(a)},
+ open(value,placeholder,max,secret,callback){if(document.getElementById('flow-edit'))return;const el=document.createElement('div');el.id='flow-edit';el.innerHTML='<form><label for="flow-text">Ввод текста</label><input id="flow-text" autocomplete="off" autocapitalize="off" spellcheck="false"><div class="actions"><button type="button">Отмена</button><button type="submit">Готово</button></div></form>';const input=el.querySelector('input');input.value=value;input.placeholder=placeholder||'Введите текст';input.type=secret?'password':'text';input.maxLength=max;const form=el.querySelector('form');let done=false;const reposition=()=>{const v=window.visualViewport;if(v){el.style.height=v.height+'px';el.style.top=v.offsetTop+'px'}};const finish=ok=>{if(done)return;done=true;const txt=input.value;input.blur();window.visualViewport?.removeEventListener('resize',reposition);window.visualViewport?.removeEventListener('scroll',reposition);el.remove();document.body.classList.remove('editing');resizeFlow();callback(ok,txt)};form.addEventListener('submit',e=>{e.preventDefault();finish(true)});el.querySelector('button').onclick=()=>finish(false);document.body.classList.add('editing');document.body.append(el);window.visualViewport?.addEventListener('resize',reposition);window.visualViewport?.addEventListener('scroll',reposition);reposition();input.focus();input.select()}
 };
 </script>
 </head>
@@ -165,7 +181,7 @@ window.StreetFlowInput={
 
 		<script src="play.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"play","experimentalVK":true,"mainPack":"play-v5.pck","fileSizes":{"play-v5.pck":485416,"play.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"play","experimentalVK":true,"mainPack":"play-v51.pck","fileSizes":{"play-v51.pck":503720,"play.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 
