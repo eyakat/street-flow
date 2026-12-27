@@ -99,8 +99,6 @@ body {
 	display: block;
 }
 
-#flow-native-sound{position:fixed;top:max(8px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:150;background:#d2d5da;color:#101719;border:0;border-radius:7px;padding:9px 15px;font:700 13px system-ui;white-space:nowrap;touch-action:manipulation;box-shadow:0 4px 18px #0008}
-#flow-native-sound[hidden]{display:none!important}
 #canvas:focus {
 	outline: none;
 }
@@ -299,7 +297,7 @@ window.StreetFlowInput={
  function installGesture(fn){
   // Touch devices activate on touch/pointer release. Some browsers also emit
   // a synthetic follow-up click, so each engine deduplicates attempts.
-  for(const event of ['pointerup','touchend','click','keydown','pointerdown','touchstart'])
+  for(const event of (appleMobile?['touchend','pointerup','click','keydown']:['pointerup','touchend','click','keydown','pointerdown','touchstart']))
    window.addEventListener(event,fn,{capture:true,passive:true});
  }
  let lastScrape=0;
@@ -310,12 +308,14 @@ window.StreetFlowInput={
   }
  }
 
- if(!appleMobile){
+ // iOS supports a single Web Audio mixer. Prefer that over simultaneous
+ // HTML media elements; the native implementation remains a fallback only.
+ if(window.AudioContext||window.webkitAudioContext){
   // One AudioContext per page and continuous, original PCM buffer loops.
   // Rate and gain changes are smoothed in the audio graph; no oscillator
   // whine, play/pause per throttle tick, or duplicate gesture resumes.
   let ctx=null,master=null,effectsBus=null,nodes={},buffers={},loading=null;
-  let unlocked=false,resuming=false,forceSilent=false,lastAttempt=0,pendingEffect=null;
+  let unlocked=false,resuming=false,forceSilent=false,lastAttempt=0,pendingEffect=null,resumeSeq=0;
   function smooth(param,value,tau=.11){
    if(!param||!ctx)return;
    try{
@@ -408,6 +408,7 @@ window.StreetFlowInput={
   function unlock(e){
    if(e&&e.isTrusted===false||!enabledNow())return;
    forceSilent=false;
+   if(appleMobile)try{if(navigator.audioSession&&navigator.audioSession.type!=='playback')navigator.audioSession.type='playback'}catch{}
    if(!init())return;
    if(ctx.state==='running'){
     unlocked=true;apply();drainEffect();
@@ -415,13 +416,13 @@ window.StreetFlowInput={
     return;
    }
    const now=Date.now();
-   if(resuming||(lastAttempt&&now-lastAttempt<160))return;
-   lastAttempt=now;resuming=true;
+   if((resuming&&now-lastAttempt<900)||(lastAttempt&&now-lastAttempt<160))return;
+   lastAttempt=now;resuming=true;const seq=++resumeSeq;
    try{
     Promise.resolve(ctx.resume()).then(()=>{
-     resuming=false;unlocked=ctx.state==='running';apply();drainEffect();
-    }).catch(()=>{resuming=false;unlocked=false;apply()});
-   }catch{resuming=false;unlocked=false}
+     if(seq!==resumeSeq)return;resuming=false;unlocked=ctx.state==='running';apply();drainEffect();
+    }).catch(()=>{if(seq===resumeSeq){resuming=false;unlocked=false;apply()}});
+   }catch{if(seq===resumeSeq){resuming=false;unlocked=false}}
   }
   installGesture(unlock);
   document.addEventListener('visibilitychange',()=>{
@@ -451,7 +452,7 @@ window.StreetFlowInput={
   try{if(navigator.audioSession&&navigator.audioSession.type!=='playback')navigator.audioSession.type='playback'}catch{}
  }
  mediaSession();
- let fx={},button=null;
+ let fx={};
  const motors={
   electric:{audio:null,confirmed:false,blocked:false,pending:false,pausedByUs:false},
   combustion:{audio:null,confirmed:false,blocked:false,pending:false,pausedByUs:false}
@@ -504,30 +505,7 @@ window.StreetFlowInput={
  function stopEffects(){
   for(const a of Object.values(fx))if(a&&!a.paused)a.pause();
  }
- function showButton(){
-  if(!document.body)return;
-  if(!button){
-   button=document.createElement('button');button.type='button';button.id='flow-native-sound';
-   button.setAttribute('aria-label','Включить звук игры');
-   button.addEventListener('click',e=>{
-    if(e?.isTrusted===false)return;
-    e.preventDefault();e.stopPropagation();
-    if(!enabledNow())return;
-    mediaSession();forceSilent=false;selected().blocked=false;ensure();
-    // A short audible motor check when in the menu, continuous if racing.
-    if(!state.riding){
-     testUntil=Date.now()+850;
-     clearTimeout(testTimer);
-     testTimer=setTimeout(()=>{testUntil=0;sync()},900);
-    }
-    primeEffects(true);playMotor(true);showButton();
-   });
-   document.body.appendChild(button);
-  }
-  const slot=selected();
-  button.textContent=slot.blocked?'ВОССТАНОВИТЬ ЗВУК':'ВКЛЮЧИТЬ ЗВУК';
-  button.hidden=!enabledNow()||(slot.confirmed&&!slot.blocked);
- }
+ function showButton(){} // no overlay; settings remain the only sound controls
  function primeEffects(explicit=false){
   const now=Date.now();
   if(fxPrimed&&(!fxBlocked.size||(!explicit&&now-lastFxPrime<2500)))return;
@@ -600,12 +578,12 @@ window.StreetFlowInput={
   showButton();
  }
  function trustedTap(e){
-  if(e&&e.isTrusted===false||!enabledNow()||!state.riding)return;
+  if(e&&e.isTrusted===false||!enabledNow())return;
   const now=Date.now();
   if(lastTap&&now-lastTap<190)return;
   lastTap=now;forceSilent=false;mediaSession();ensure();primeEffects();
   const slot=selected();
-  if(slot.audio.paused&&!slot.pending){slot.blocked=false;playMotor(true)}
+  if(state.riding&&slot.audio.paused&&!slot.pending){slot.blocked=false;playMotor(true)}
  }
  installGesture(trustedTap);
  document.addEventListener('DOMContentLoaded',()=>{ensure();showButton()});
@@ -616,7 +594,7 @@ window.StreetFlowInput={
  function foreground(){
   forceSilent=false;mediaSession();
   // One permitted prior media activation may be resumed; if WebKit rejects,
-  // retain the visible sound button until the next actual interaction.
+  // recover on the next ordinary game interaction.
   sync();
  }
  document.addEventListener('visibilitychange',()=>{if(document.hidden)background();else foreground()});
