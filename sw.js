@@ -1,6 +1,22 @@
-const CACHE='street-flow-gh-v6';
-const shell=['./','./play.html','./manifest.webmanifest','./play.icon.png','./icon192.png','./play.apple-touch-icon.png','./play.png','./icon.svg','./hero.svg','./launch-hero.svg','./display.ttf','./bold.ttf','./style.css','./launch.js','./play.js','./fflate.js','./play.audio.worklet.js','./play.audio.position.worklet.js','./play-v6.pck','./engine-0.bin','./engine-1.bin','./engine-2.bin','./engine-3.bin'];
-self.addEventListener('install',e=>e.waitUntil((async()=>{const cache=await caches.open(CACHE);for(const file of shell){try{const req=new Request(new URL(file,self.registration.scope),{cache:'reload'});const res=await fetch(req);if(res.ok&&!res.redirected)await cache.put(req,res)}catch{}}await self.skipWaiting()})()));
+const CACHE='street-flow-gh-v7';
+const shell=['./','./play.html','./manifest.webmanifest','./play.icon.png','./icon192.png','./play.apple-touch-icon.png','./play.png','./icon.svg','./hero.svg','./launch-hero.svg','./display.ttf','./bold.ttf','./style.css','./launch.js','./play.js','./fflate.js','./play.audio.worklet.js','./play.audio.position.worklet.js','./play-v7.pck','./engine-0.bin','./engine-1.bin','./engine-2.bin','./engine-3.bin'];
+// The Godot engine binary did not change from 6.0. Reuse only those
+// identical cached binary parts during the update, rather than downloading
+// them again while the player is already loading the game.
+self.addEventListener('install',e=>e.waitUntil((async()=>{
+ const cache=await caches.open(CACHE);
+ const previous=(await caches.keys()).includes('street-flow-gh-v6')?await caches.open('street-flow-gh-v6'):null;
+ const shared=new Set(['./engine-0.bin','./engine-1.bin','./engine-2.bin','./engine-3.bin']);
+ for(const file of shell){
+  try{
+   const req=new Request(new URL(file,self.registration.scope),{cache:'reload'});
+   const old=shared.has(file)&&previous?await previous.match(req):null;
+   const res=old||await fetch(req);
+   if(res.ok&&!res.redirected)await cache.put(req,res);
+  }catch{}
+ }
+ await self.skipWaiting();
+})()));
 self.addEventListener('activate',e=>e.waitUntil((async()=>{for(const key of await caches.keys())if(key.startsWith('street-flow-gh-v')&&key!==CACHE)await caches.delete(key);await self.clients.claim()})()));
 self.addEventListener('fetch',e=>{
  const req=e.request,u=new URL(req.url);
