@@ -42,7 +42,7 @@ html, body, #canvas {
 	border: 0;
 }
 
-html,body{width:100%;height:100%;height:100dvh;position:fixed;inset:0;overscroll-behavior:none;background:#090d12;}
+html,body{width:var(--flow-w,100vw);height:var(--flow-h,100dvh);position:fixed;inset:0;overscroll-behavior:none;background:#090d12;}
 body {
 	color: white;
 	background-color: black;
@@ -54,6 +54,7 @@ body {
 	position:fixed;left:0;top:0;right:0;bottom:0;
 	width:var(--flow-w,100vw)!important;
 	height:var(--flow-h,100dvh)!important;
+	min-height:100%;
 	max-width:none;max-height:none;object-fit:fill;
 	display: block;
 }
@@ -145,18 +146,40 @@ body.editing:after{display:none!important}
 </style>
 <script>
 let lastFlowWidth=0,lastFlowHeight=0,flowResizeTimer=0;
+function syncFlowBacking(w,h){
+ const canvas=document.getElementById('canvas');if(!canvas)return;
+ const ratio=Math.min(2,Math.max(1,window.devicePixelRatio||1));
+ const bw=Math.round(w*ratio),bh=Math.round(h*ratio);
+ // Canvas resize policy 0 lets the game observe these exact backing pixels.
+ // CSS and the renderer now use the same full-screen aspect ratio.
+ if(canvas.width!==bw)canvas.width=bw;
+ if(canvas.height!==bh)canvas.height=bh;
+}
 function applyFlowSize(){
  if(document.body?.classList.contains('editing'))return;
- const vv=window.visualViewport;
- const w=Math.round(Math.max(vv?.width||0,innerWidth,document.documentElement.clientWidth||0));
- const h=Math.round(vv?.height||innerHeight);
+ const vv=window.visualViewport, root=document.documentElement;
+ // In landscape standalone mode iOS may retain a smaller visualViewport
+ // height from Safari's toolbar. Size to the whole available display,
+ // not that stale visible-height value. Ordinary browser chrome is excluded.
+ const standalone=navigator.standalone===true||window.matchMedia?.('(display-mode: standalone)').matches||Boolean(document.fullscreenElement||document.webkitFullscreenElement);
+ let w=Math.round(Math.max(vv?.width||0,innerWidth,root.clientWidth||0));
+ let h=Math.round(Math.max(vv?.height||0,innerHeight,root.clientHeight||0));
+ if(standalone&&window.screen&&(/iPhone|iPod/i.test(navigator.userAgent)||document.fullscreenElement||document.webkitFullscreenElement)){
+  const sw=Number(window.screen.width)||0, sh=Number(window.screen.height)||0;
+  if(sw>0&&sh>0){
+   const landscape=w>h;
+   w=Math.max(w,landscape?Math.max(sw,sh):Math.min(sw,sh));
+   h=Math.max(h,landscape?Math.min(sw,sh):Math.max(sw,sh));
+  }
+ }
  if(w<1||h<1)return;
  // Safari reports one-pixel oscillations while browser chrome settles. Do not
  // resize the backing buffer for every transient viewport event.
- if(Math.abs(w-lastFlowWidth)<3&&Math.abs(h-lastFlowHeight)<3)return;
+ if(Math.abs(w-lastFlowWidth)<3&&Math.abs(h-lastFlowHeight)<3){syncFlowBacking(lastFlowWidth,lastFlowHeight);return;}
  lastFlowWidth=w;lastFlowHeight=h;
  document.documentElement.style.setProperty('--flow-w',w+'px');
  document.documentElement.style.setProperty('--flow-h',h+'px');
+ syncFlowBacking(w,h);
  requestAnimationFrame(()=>window.dispatchEvent(new Event('resize')));
 }
 function resizeFlow(){
@@ -165,6 +188,11 @@ function resizeFlow(){
 }
 window.addEventListener('resize',resizeFlow,{passive:true});
 window.visualViewport?.addEventListener('resize',resizeFlow,{passive:true});
+window.addEventListener('orientationchange',resizeFlow,{passive:true});
+window.addEventListener('pageshow',resizeFlow,{passive:true});
+document.addEventListener('fullscreenchange',resizeFlow);
+document.addEventListener('webkitfullscreenchange',resizeFlow);
+document.addEventListener('visibilitychange',resizeFlow);
 document.addEventListener('DOMContentLoaded',applyFlowSize);
 applyFlowSize();
 window.StreetFlowInput={
@@ -173,9 +201,88 @@ window.StreetFlowInput={
  shareRoom(url,code){if(navigator.share){navigator.share({title:'STREET FLOW',text:'Присоединяйся к комнате '+code,url}).catch(()=>{});return}if(navigator.clipboard?.writeText){navigator.clipboard.writeText(url).catch(()=>window.prompt('Скопируй ссылку комнаты',url));return}window.prompt('Скопируй ссылку комнаты',url)},
 
  mobile:/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1),
- safeArea(){const p=document.createElement('div');p.style.cssText='position:fixed;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);';document.body.append(p);const c=getComputedStyle(p),a={w:window.visualViewport?.width||innerWidth,h:window.visualViewport?.height||innerHeight,left:parseFloat(c.paddingLeft)||0,right:parseFloat(c.paddingRight)||0,top:parseFloat(c.paddingTop)||0,bottom:parseFloat(c.paddingBottom)||0};p.remove();return JSON.stringify(a)},
+ safeArea(){const p=document.createElement('div');p.style.cssText='position:fixed;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);';document.body.append(p);const c=getComputedStyle(p),a={w:lastFlowWidth||innerWidth,h:lastFlowHeight||innerHeight,left:parseFloat(c.paddingLeft)||0,right:parseFloat(c.paddingRight)||0,top:parseFloat(c.paddingTop)||0,bottom:parseFloat(c.paddingBottom)||0};p.remove();return JSON.stringify(a)},
  open(value,placeholder,max,secret,callback){if(document.getElementById('flow-edit'))return;const el=document.createElement('div');el.id='flow-edit';el.innerHTML='<form><label for="flow-text">Ввод текста</label><input id="flow-text" autocomplete="off" autocapitalize="off" spellcheck="false"><div class="actions"><button type="button">Отмена</button><button type="submit">Готово</button></div></form>';const input=el.querySelector('input');input.value=value;input.placeholder=placeholder||'Введите текст';input.type=secret?'password':'text';input.maxLength=max;const form=el.querySelector('form');let done=false;const reposition=()=>{const v=window.visualViewport;if(v){el.style.height=v.height+'px';el.style.top=v.offsetTop+'px'}};const finish=ok=>{if(done)return;done=true;const txt=input.value;input.blur();window.visualViewport?.removeEventListener('resize',reposition);window.visualViewport?.removeEventListener('scroll',reposition);el.remove();document.body.classList.remove('editing');resizeFlow();callback(ok,txt)};form.addEventListener('submit',e=>{e.preventDefault();finish(true)});el.querySelector('button').onclick=()=>finish(false);document.body.classList.add('editing');document.body.append(el);window.visualViewport?.addEventListener('resize',reposition);window.visualViewport?.addEventListener('scroll',reposition);reposition();input.focus();input.select()}
 };
+
+</script>
+<script>
+/* Original mechanical sound effects. Unlock Web Audio from a real touch
+   before engine/game callbacks run, which also works in iOS standalone mode. */
+window.StreetFlowAudio=(()=>{
+ let ctx=null,master=null,effectsBus=null,nodes=null,unlocked=false;
+ let state={enabled:true,volume:.7,speed:0,throttle:0,scraping:false,bike:false,riding:false};
+ const clamp=(x,min=0,max=1)=>Math.max(min,Math.min(max,Number(x)||0));
+ function smooth(param,value,tau=.065){
+  if(!ctx||!param)return;
+  param.cancelScheduledValues(ctx.currentTime);
+  param.setTargetAtTime(value,ctx.currentTime,tau);
+ }
+ function noiseBuffer(seconds){
+  const frames=Math.max(1,Math.floor(ctx.sampleRate*seconds)), buffer=ctx.createBuffer(1,frames,ctx.sampleRate),data=buffer.getChannelData(0);
+  let last=0;for(let i=0;i<frames;i++){last=.24*last+.76*(Math.random()*2-1);data[i]=last}return buffer;
+ }
+ function oscillator(type){
+  const source=ctx.createOscillator(),gain=ctx.createGain();source.type=type;gain.gain.value=0;source.connect(gain);gain.connect(master);source.start();return {source,gain};
+ }
+ function noise(lowpass,highpass){
+  const source=ctx.createBufferSource(),lp=ctx.createBiquadFilter(),hp=ctx.createBiquadFilter(),gain=ctx.createGain();
+  source.buffer=noiseBuffer(1.5);source.loop=true;lp.type='lowpass';lp.frequency.value=lowpass;hp.type='highpass';hp.frequency.value=highpass;
+  gain.gain.value=0;source.connect(lp);lp.connect(hp);hp.connect(gain);gain.connect(master);source.start();return {source,gain,lp,hp};
+ }
+ function init(){
+  if(ctx)return true;
+  const C=window.AudioContext||window.webkitAudioContext;if(!C)return false;
+  try{
+   ctx=new C();master=ctx.createGain();master.gain.value=0;master.connect(ctx.destination);
+   effectsBus=ctx.createGain();effectsBus.gain.value=0;effectsBus.connect(ctx.destination);
+   nodes={motor:oscillator('triangle'),whine:oscillator('sine'),wind:noise(2200,360),road:noise(700,50),scrape:noise(2100,260)};
+   return true;
+  }catch(e){console.warn('Street Flow audio unavailable',e.message);ctx=null;nodes=null;master=null;effectsBus=null;return false}
+ }
+ function apply(){
+  if(!nodes||!ctx)return;
+  const audible=state.enabled&&state.riding&&unlocked&&!document.hidden;
+  const v=clamp(state.volume),speed=clamp(state.speed/25),throttle=clamp(state.throttle);
+  smooth(master.gain,audible?v:0,.07);
+  smooth(effectsBus.gain,state.enabled&&unlocked&&!document.hidden&&v>.001?1:0,.03);
+  smooth(nodes.motor.source.frequency,(state.bike?74:58)+speed*108+throttle*30);
+  smooth(nodes.whine.source.frequency,(state.bike?190:220)+speed*390+throttle*90);
+  smooth(nodes.motor.gain.gain,.025+speed*.09+throttle*.050);
+  smooth(nodes.whine.gain.gain,.012+speed*.027+throttle*.018);
+  smooth(nodes.road.gain.gain,speed*.085);
+  smooth(nodes.wind.gain.gain,speed*speed*.07);
+  smooth(nodes.scrape.gain.gain,state.scraping?.18:0,.025);
+ }
+ function unlock(e){
+  if(e&&e.isTrusted===false)return;
+  if(!init())return;
+  try{
+   const ready=ctx.state==='running'?Promise.resolve():ctx.resume();
+   Promise.resolve(ready).then(()=>{unlocked=ctx.state==='running';apply()}).catch(()=>{unlocked=false});
+  }catch{unlocked=false}
+ }
+ for(const event of ['pointerdown','touchstart','touchend','click','keydown'])window.addEventListener(event,unlock,{capture:true,passive:true});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden){if(master)smooth(master.gain,0,.02);if(effectsBus)smooth(effectsBus.gain,0,.02)}else apply()});
+ return {
+  update(enabled,volume,speed,throttle,scraping,bike,riding){
+   state={enabled:!!enabled,volume:clamp(volume),speed:Math.max(0,Number(speed)||0),throttle:clamp(throttle),scraping:!!scraping,bike:!!bike,riding:!!riding};
+   apply();
+  },
+  effect(kind,volume){
+   if(!ctx||!unlocked||ctx.state!=='running'||!state.enabled||document.hidden)return;
+   try{
+    const crash=Number(kind)===1,source=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),g=ctx.createGain();
+    source.buffer=noiseBuffer(crash?.31:.12);filter.type='lowpass';filter.frequency.value=crash?950:1800;
+    source.connect(filter);filter.connect(g);g.connect(effectsBus);
+    const now=ctx.currentTime,peak=clamp(volume)*(crash?.24:.17);
+    g.gain.setValueAtTime(0,now);g.gain.linearRampToValueAtTime(peak,now+.009);g.gain.exponentialRampToValueAtTime(.0001,now+(crash?.28:.10));
+    source.start(now);source.onended=()=>{source.disconnect();filter.disconnect();g.disconnect()};
+   }catch{}
+  },
+  silence(){state.riding=false;if(master)smooth(master.gain,0,.02);if(effectsBus)smooth(effectsBus.gain,0,.02)}
+ };
+})();
 </script>
 </head>
 	<body>
@@ -195,7 +302,8 @@ window.StreetFlowInput={
 
 		<script src="play.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"play","experimentalVK":true,"mainPack":"play-v7.pck","fileSizes":{"play-v7.pck":561776,"play.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+applyFlowSize();
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"play","experimentalVK":true,"mainPack":"play-v71.pck","fileSizes":{"play-v71.pck":566464,"play.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 
