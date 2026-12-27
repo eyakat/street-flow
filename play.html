@@ -316,6 +316,10 @@ window.StreetFlowInput={
   // whine, play/pause per throttle tick, or duplicate gesture resumes.
   let ctx=null,master=null,effectsBus=null,nodes={},buffers={},loading=null;
   let unlocked=false,resuming=false,forceSilent=false,lastAttempt=0,pendingEffect=null,resumeSeq=0;
+  const contextListeners=new Set();
+  function announceContext(){
+   if(ctx&&ctx.state==='running')for(const listener of contextListeners)try{listener(ctx)}catch{}
+  }
   function smooth(param,value,tau=.11){
    if(!param||!ctx)return;
    try{
@@ -356,7 +360,7 @@ window.StreetFlowInput={
     master.gain.value=0;effectsBus.gain.value=0;
     master.connect(ctx.destination);effectsBus.connect(ctx.destination);
     if(typeof ctx.addEventListener==='function')ctx.addEventListener('statechange',()=>{
-     unlocked=ctx.state==='running';apply();if(unlocked)drainEffect();
+     unlocked=ctx.state==='running';apply();if(unlocked){drainEffect();announceContext()}
     });
     loadAssets();return true;
    }catch(e){console.warn('Stunt Cult audio unavailable',e.message);ctx=null;master=null;effectsBus=null;return false}
@@ -406,12 +410,14 @@ window.StreetFlowInput={
    }
   }
   function unlock(e){
-   if(e&&e.isTrusted===false||!enabledNow())return;
+   // Local music may need this same mixer even with game effects muted.
+   // Only actual user gestures are allowed to initiate/resume it.
+   if(e&&e.isTrusted===false||document.hidden||(!enabledNow()&&!window.StuntMusic?.wantsAudio?.()))return;
    forceSilent=false;
    if(appleMobile)try{if(navigator.audioSession&&navigator.audioSession.type!=='playback')navigator.audioSession.type='playback'}catch{}
    if(!init())return;
    if(ctx.state==='running'){
-    unlocked=true;apply();drainEffect();
+    unlocked=true;apply();drainEffect();announceContext();
     if(!loading&&Object.keys(buffers).length<Object.keys(asset).length&&Date.now()-lastAttempt>1000){lastAttempt=Date.now();loadAssets()}
     return;
    }
@@ -420,7 +426,7 @@ window.StreetFlowInput={
    lastAttempt=now;resuming=true;const seq=++resumeSeq;
    try{
     Promise.resolve(ctx.resume()).then(()=>{
-     if(seq!==resumeSeq)return;resuming=false;unlocked=ctx.state==='running';apply();drainEffect();
+     if(seq!==resumeSeq)return;resuming=false;unlocked=ctx.state==='running';apply();drainEffect();announceContext();
     }).catch(()=>{if(seq===resumeSeq){resuming=false;unlocked=false;apply()}});
    }catch{if(seq===resumeSeq){resuming=false;unlocked=false}}
   }
@@ -432,6 +438,14 @@ window.StreetFlowInput={
   window.addEventListener('pagehide',()=>{forceSilent=true;pendingEffect=null;apply()});
   window.addEventListener('pageshow',()=>{if(!document.hidden){forceSilent=false;apply()}});
   window.StreetFlowAudio={
+   getContext(){return ctx},
+   onContextReady(listener){
+    if(typeof listener!=='function')return;
+    contextListeners.add(listener);
+    if(ctx&&ctx.state==='running')try{listener(ctx)}catch{}
+    return ()=>contextListeners.delete(listener);
+   },
+   requestContextFromGesture(event){if(event?.isTrusted===true)unlock(event);return ctx},
    update(enabled,volume,speed,throttle,scraping,bike,riding,combustion=false,combustion9=undefined){
     const old=state.scraping;
     state=readState(enabled,volume,speed,throttle,scraping,bike,riding,combustion,combustion9);
@@ -601,6 +615,7 @@ window.StreetFlowInput={
  window.addEventListener('pagehide',background);
  window.addEventListener('pageshow',()=>{if(!document.hidden)foreground()});
  window.StreetFlowAudio={
+  getContext(){return null},onContextReady(){},requestContextFromGesture(){return null},
   update(enabled,volumeValue,speed,throttle,scraping,bike,riding,combustion=false,combustion9=undefined){
    const old=state.scraping,wasWanted=wanted(),wasKey=selectedKey();
    state=readState(enabled,volumeValue,speed,throttle,scraping,bike,riding,combustion,combustion9);
@@ -612,6 +627,296 @@ window.StreetFlowInput={
   },
   effect(kind,v){playEffect(Number(kind)===1?'crash':'land',v)},
   silence(){generation++;state.riding=false;forceSilent=true;testUntil=0;clearTimeout(testTimer);pauseAllMotors();stopEffects();showButton()}
+ };
+})();
+</script>
+<script>
+/* Local-only playlist. In the browser no song is built in, fetched or uploaded.
+   User-selected audio files are stored as local IndexedDB blobs. */
+(() => {
+ const DB='stunt-cult-local-music',STORE='tracks',MAX_TRACKS=32;
+ const MAX_FILE=30*1024*1024,MAX_TOTAL=180*1024*1024;
+ const EXT=/\.(mp3|m4a|wav|aac|ogg|opus|flac|aiff?|caf|webm)$/i;
+ const MIME={mp3:'audio/mpeg',m4a:'audio/mp4',wav:'audio/wav',aac:'audio/aac',ogg:'audio/ogg',opus:'audio/ogg',flac:'audio/flac',aiff:'audio/aiff',aif:'audio/aiff',caf:'audio/x-caf',webm:'audio/webm'};
+ let tracks=[],loaded=false,db=null,persistent=true,badIds=new Set(),bag=[];
+ let current=null,currentURL='',volume=.07,mode='menu',serial='0';
+ let media=null,mediaContext=null,musicGain=null,musicNode=null;
+ let playTicket=null,trackGeneration=0,blocked=false,background=false;
+ let picker=null,selection=null,queue=Promise.resolve();
+ const finiteVolume=v=>Number.isFinite(Number(v))?Math.max(0,Math.min(1,Number(v))):.07;
+ const localTitle=name=>String(name||'Аудиофайл').replace(/[\x00-\x1f\x7f]/g,'').replace(/\.[a-z0-9]{2,5}$/i,'').trim().slice(0,110)||'Аудиофайл';
+ const visible=()=>!document.hidden&&!background;
+ const wantsAudio=()=>volume>.001&&visible()&&(tracks.length>0||!!selection||!loaded);
+ const shouldPlay=()=>volume>.001&&visible()&&!!current;
+ const gainValue=()=>mode==='menu'?Math.min(volume,.07):volume;
+ function callback(fn,ok,message){
+  if(typeof fn==='function')try{fn(!!ok,tracks.length,String(message||''))}catch{}
+ }
+ function openDb(){
+  return new Promise(resolve=>{
+   try{
+    if(!window.indexedDB){persistent=false;resolve(null);return}
+    const req=window.indexedDB.open(DB,1);
+    req.onupgradeneeded=()=>{const d=req.result;if(!d.objectStoreNames.contains(STORE))d.createObjectStore(STORE,{keyPath:'id'})};
+    req.onsuccess=()=>{const d=req.result;d.onversionchange=()=>d.close();resolve(d)};
+    req.onerror=req.onblocked=()=>{persistent=false;resolve(null)};
+   }catch{persistent=false;resolve(null)}
+  });
+ }
+ function readAll(){
+  if(!db)return Promise.resolve([]);
+  return new Promise((resolve,reject)=>{
+   try{
+    const tx=db.transaction(STORE,'readonly'),req=tx.objectStore(STORE).getAll();
+    req.onsuccess=()=>resolve(Array.isArray(req.result)?req.result:[]);
+    req.onerror=()=>reject(req.error||Error('read'));
+    tx.onabort=()=>reject(tx.error||Error('read transaction'));
+   }catch(e){reject(e)}
+  });
+ }
+ function writeAll(records,clear=false){
+  if(!db)return Promise.resolve(false);
+  return new Promise(resolve=>{
+   try{
+    const tx=db.transaction(STORE,'readwrite'),store=tx.objectStore(STORE);
+    tx.oncomplete=()=>resolve(true);
+    tx.onerror=tx.onabort=()=>resolve(false);
+    if(clear)store.clear();
+    else for(const item of records)store.put(item);
+   }catch{resolve(false)}
+  });
+ }
+ function validRecord(r){
+  return r&&typeof r.id==='string'&&typeof r.name==='string'&&typeof r.blob?.slice==='function'&&Number.isFinite(r.blob.size)&&r.blob.size>0&&r.blob.size<=MAX_FILE;
+ }
+ function usable(){return tracks.filter(t=>!badIds.has(t.id))}
+ function shuffle(reset=false){
+  bag=usable().map(t=>t.id);
+  for(let i=bag.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[bag[i],bag[j]]=[bag[j],bag[i]]}
+  if(bag.length>1&&current&&bag[0]===current.id)[bag[0],bag[1]]=[bag[1],bag[0]];
+ }
+ function setGain(){
+  if(!musicGain||!mediaContext)return;
+  const value=shouldPlay()?gainValue():0;
+  const param=musicGain.gain;
+  try{
+   if(typeof param.cancelAndHoldAtTime==='function')param.cancelAndHoldAtTime(mediaContext.currentTime);
+   else param.cancelScheduledValues(mediaContext.currentTime);
+  }catch{try{param.cancelScheduledValues(mediaContext.currentTime)}catch{}}
+  try{param.setTargetAtTime(value,mediaContext.currentTime,.08)}catch{try{param.value=value}catch{}}
+ }
+ function pause(){
+  // A pending play promise is checked again at resolution, so background,
+  // zero volume and clear cannot accidentally start a late track.
+  setGain();if(media&&!media.paused)try{media.pause()}catch{}
+ }
+ function disconnectCurrent(){
+  if(media){
+   try{media.pause();if(media.removeAttribute)media.removeAttribute('src');else media.src='';media.load?.()}catch{}
+  }
+  if(currentURL){try{URL.revokeObjectURL(currentURL)}catch{}currentURL=''}
+ }
+ function clearCurrent(){
+  trackGeneration++;playTicket=null;blocked=false;current=null;disconnectCurrent();setGain();
+ }
+ function loadCurrent(item){
+  trackGeneration++;playTicket=null;blocked=false;
+  disconnectCurrent();current=item;
+  if(!item){setGain();return}
+  try{
+   currentURL=URL.createObjectURL(item.blob);
+   if(media){media.src=currentURL;media.load?.()}
+  }catch{badIds.add(item.id);current=null;currentURL=''}
+  setGain();
+ }
+ function advance(reset=false){
+  if(reset||!bag.length)shuffle(reset);
+  while(bag.length){
+   // Do not immediately repeat if another playable local file exists.
+   if(bag.length>1&&current&&bag[0]===current.id)[bag[0],bag[1]]=[bag[1],bag[0]];
+   const id=bag.shift(),item=tracks.find(t=>t.id===id&&!badIds.has(t.id));
+   if(item){loadCurrent(item);if(current){attemptPlay(false);return current.title}}
+  }
+  if(usable().length){
+   shuffle();const item=tracks.find(t=>t.id===bag.shift());
+   if(item){loadCurrent(item);attemptPlay(false);return current?.title||''}
+  }
+  clearCurrent();return '';
+ }
+ function ensureMedia(ctx){
+  if(!ctx||typeof ctx.createMediaElementSource!=='function')return false;
+  if(media&&mediaContext===ctx)return true;
+  try{
+   // One media element/MediaElementSource/gain. Local Blob URLs stream
+   // without decoding an entire several-minute track into game memory.
+   if(media){try{media.pause();media.remove?.();musicNode?.disconnect();musicGain?.disconnect()}catch{}}
+   media=new Audio();mediaContext=ctx;
+   media.preload='metadata';media.loop=false;media.autoplay=false;media.muted=false;media.volume=1;
+   media.setAttribute('playsinline','');media.setAttribute('webkit-playsinline','');
+   media.setAttribute('aria-hidden','true');
+   if(media.style){media.style.position='fixed';media.style.width='1px';media.style.height='1px';media.style.left='-10000px';media.style.opacity='0'}
+   musicNode=ctx.createMediaElementSource(media);musicGain=ctx.createGain();musicGain.gain.value=0;
+   musicNode.connect(musicGain);musicGain.connect(ctx.destination);
+   const a=media;
+   a.addEventListener('ended',()=>{if(a===media&&current)advance(false)});
+   a.addEventListener('error',()=>{
+    if(a!==media||!current||!currentURL)return;
+    if(a.currentSrc&&a.currentSrc!==currentURL)return;
+    // File/codec errors are skipped locally; no automatic online search.
+    if(!a.error)return;
+    badIds.add(current.id);advance(false);
+   });
+   if(document.body)document.body.appendChild(media);
+   if(currentURL){media.src=currentURL;media.load?.()}
+   setGain();return true;
+  }catch{
+   try{media?.pause();media?.remove()}catch{}
+   media=null;mediaContext=null;musicGain=null;musicNode=null;return false;
+  }
+ }
+ function attemptPlay(trusted){
+  if(!shouldPlay()||(!trusted&&blocked)){pause();return}
+  const ctx=window.StreetFlowAudio?.getContext?.();
+  if(!ctx||ctx.state!=='running'||!ensureMedia(ctx))return;
+  if(!currentURL)return;
+  if(media.src!==currentURL&&media.currentSrc!==currentURL)media.src=currentURL;
+  setGain();
+  if(!media.paused){blocked=false;return}
+  if(playTicket&&playTicket.generation===trackGeneration)return;
+  const ticket={generation:trackGeneration,element:media};playTicket=ticket;
+  try{
+   Promise.resolve(media.play()).then(()=>{
+    if(playTicket===ticket)playTicket=null;
+    if(ticket.element!==media){try{ticket.element.pause()}catch{};return}
+    if(ticket.generation!==trackGeneration){if(!shouldPlay())pause();return}
+    blocked=false;if(!shouldPlay())pause();
+   }).catch(()=>{
+    if(playTicket===ticket)playTicket=null;
+    if(ticket.generation===trackGeneration){blocked=true}
+   });
+  }catch{if(playTicket===ticket)playTicket=null;blocked=true}
+ }
+ const storageReady=(async()=>{
+  db=await openDb();
+  try{
+   const saved=await readAll();
+   let total=0;
+   for(const r of saved){
+    if(!validRecord(r)||tracks.length>=MAX_TRACKS||total+r.blob.size>MAX_TOTAL)continue;
+    tracks.push({...r,size:r.blob.size,title:localTitle(r.name)});total+=r.blob.size;
+   }
+  }catch{persistent=false;db=null}
+  loaded=true;if(!current&&tracks.length)advance(true);
+ })();
+ function enqueue(fn){
+  queue=queue.then(async()=>{await storageReady;return fn()},async()=>{await storageReady;return fn()});
+  return queue;
+ }
+ function acceptFile(f){
+  return f&&typeof f.name==='string'&&typeof f.slice==='function'&&Number.isFinite(f.size)&&f.size>0&&f.size<=MAX_FILE&&
+   ((typeof f.type==='string'&&f.type.startsWith('audio/'))||EXT.test(f.name));
+ }
+ function fileId(){
+  try{if(window.crypto?.randomUUID)return window.crypto.randomUUID()}catch{}
+  return Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,13)+'-'+Math.random().toString(36).slice(2,8);
+ }
+ async function importFiles(files,cb){
+  const added=[];let total=tracks.reduce((n,t)=>n+t.size,0),skipped=0;
+  for(const file of files){
+   if(!acceptFile(file)||tracks.length+added.length>=MAX_TRACKS||total+file.size>MAX_TOTAL){skipped++;continue}
+   const name=String(file.name).replace(/[\x00-\x1f\x7f]/g,'').slice(0,180);
+   if([...tracks,...added].some(r=>r.name===name&&r.size===file.size&&r.modified===Number(file.lastModified||0))){skipped++;continue}
+   const ext=(name.match(/\.([a-z0-9]+)$/i)||[])[1]?.toLowerCase();
+   const type=(file.type&&file.type.startsWith('audio/'))?file.type:(MIME[ext]||'');
+   let blob;try{blob=file.slice(0,file.size,type)}catch{skipped++;continue}
+   added.push({id:fileId(),name,title:localTitle(name),size:file.size,type,modified:Number(file.lastModified||0),blob});
+   total+=file.size;
+  }
+  if(!added.length){callback(cb,false,skipped?'Нет новых подходящих файлов. До 30 МБ на запись, 32 записи всего.':'Файлы не выбраны.');return}
+  const saved=await writeAll(added);
+  tracks.push(...added);if(!saved)persistent=false;
+  shuffle(true);if(!current)advance(true);else attemptPlay(false);
+  callback(cb,true,(saved?'Добавлено на этом устройстве: ':'Добавлено до закрытия игры (хранилище недоступно): ')+added.length+(skipped?' · пропущено: '+skipped:''));
+ }
+ function finishSelection(files){
+  const active=selection;selection=null;if(!active)return;
+  if(!files.length){callback(active.cb,false,'Выбор отменён.');return}
+  enqueue(()=>importFiles(files,active.cb)).catch(()=>callback(active.cb,false,'Не удалось добавить локальные записи.'));
+ }
+ function ensurePicker(){
+  if(picker)return picker;
+  picker=document.createElement('input');picker.type='file';picker.multiple=true;
+  picker.accept='audio/*,.mp3,.m4a,.wav,.aac,.ogg,.opus,.flac,.aiff,.caf,.webm';
+  picker.setAttribute('aria-label','Выберите музыку из своих файлов');
+  picker.style.position='fixed';picker.style.left='-10000px';picker.style.width='1px';picker.style.height='1px';picker.style.opacity='0';
+  picker.addEventListener('change',()=>{const files=Array.from(picker.files||[]);picker.value='';finishSelection(files)});
+  picker.addEventListener('cancel',()=>finishSelection([]));
+  document.body?.appendChild(picker);return picker;
+ }
+ function launchPicker(){
+  if(!selection)return false;
+  const input=ensurePicker();input.value='';
+  if(navigator.userActivation&&navigator.userActivation.isActive===false){selection.deferred=true;return false}
+  try{
+   selection.deferred=false;selection.launched=true;
+   if(typeof input.showPicker==='function'){
+    try{input.showPicker()}catch(e){
+     if(navigator.userActivation&&navigator.userActivation.isActive===false)throw e;
+     input.click();
+    }
+   }else input.click();
+   return true;
+  }catch{
+   selection.launched=false;selection.deferred=true;
+   return false;
+  }
+ }
+ function trustedGesture(event){
+  if(!event||event.isTrusted!==true||!visible())return;
+  // If Godot delivered the button callback outside transient activation,
+  // the next ordinary tap opens the native file picker, without an overlay.
+  if(selection?.deferred){launchPicker()}
+  if(!wantsAudio())return;
+  const engine=window.StreetFlowAudio;
+  if(!engine?.getContext?.()||engine.getContext().state!=='running')engine?.requestContextFromGesture?.(event);
+  blocked=false;attemptPlay(true);
+ }
+ for(const event of ['touchend','pointerup','click','keydown','pointerdown'])window.addEventListener(event,trustedGesture,{capture:true,passive:true});
+ window.StreetFlowAudio?.onContextReady?.(ctx=>{if(shouldPlay()){ensureMedia(ctx);attemptPlay(false)}});
+ document.addEventListener('visibilitychange',()=>{
+  background=!!document.hidden;
+  if(background)pause();else{blocked=false;attemptPlay(false)}
+ });
+ window.addEventListener('pagehide',()=>{background=true;pause()});
+ window.addEventListener('pageshow',()=>{background=!!document.hidden;if(!background){blocked=false;attemptPlay(false)}});
+ // Older Safari does not always dispatch input.cancel. Only treat a return
+ // from a blurred native picker as cancelled after the change event had time.
+ window.addEventListener('blur',()=>{if(selection?.launched)selection.blurred=true});
+ window.addEventListener('focus',()=>{const active=selection;if(active?.blurred)setTimeout(()=>{if(selection===active&&!picker?.files?.length)finishSelection([])},700)});
+ window.StuntMusic={
+  open(cb){
+   if(selection){callback(cb,false,'Выбор файлов уже открыт.');return false}
+   if(!document.body){callback(cb,false,'Выбор файлов пока недоступен.');return false}
+   selection={cb,deferred:false,launched:false,blurred:false};return launchPicker();
+  },
+  count(){return tracks.length},
+  title(){return current?.title||''},
+  setVolume(v){const next=finiteVolume(v);if(Math.abs(next-volume)<.00001)return;volume=next;setGain();if(volume<=.001)pause();else{blocked=false;attemptPlay(false)}},
+  setScene(nextMode,nextSerial){
+   const m=nextMode==='ride'?'ride':'menu',key=String(nextSerial??'0').slice(0,64);
+   if(mode===m&&serial===key)return;
+   mode=m;serial=key;setGain();if(tracks.length)advance(true);
+  },
+  next(){return advance(false)},
+  clear(cb){
+   clearCurrent();bag=[];badIds.clear();
+   enqueue(async()=>{
+    tracks=[];bag=[];clearCurrent();
+    const ok=await writeAll([],true);
+    callback(cb,ok||!db,ok||!db?'Локальная музыка удалена.':'Не удалось очистить локальное хранилище. Попробуйте ещё раз.');
+   }).catch(()=>callback(cb,false,'Не удалось очистить локальное хранилище.'));
+  },
+  wantsAudio
  };
 })();
 </script>
@@ -642,7 +947,7 @@ if(flowIsIPhone&&flowCanvas){
  const originalFocus=flowCanvas.focus.bind(flowCanvas);
  flowCanvas.focus=(options)=>originalFocus({...options,preventScroll:true});
 }
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"play","experimentalVK":true,"mainPack":"play-v75.pck","fileSizes":{"play-v75.pck":633472,"play.wasm":39514754},"focusCanvas":false,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"play","experimentalVK":true,"mainPack":"play-v77.pck","fileSizes":{"play-v77.pck":636544,"play.wasm":39514754},"focusCanvas":false,"gdextensionLibs":[],"godotPoolSize":4};
 GODOT_CONFIG.focusCanvas=!flowIsIPhone;
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
