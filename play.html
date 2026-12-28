@@ -42,24 +42,29 @@ window.StreetFlowPlate={
 
 </script>
 <script>
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(console.warn);
+const appleMobileDevice=/iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+// On mobile, stream and compile the engine rather than accumulating four compressed buffers.
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(console.warn);
 const baseFetch=window.fetch.bind(window);
 async function getParts(prefix,url,options){
  const names=[0,1,2,3].map(i=>prefix+'-'+i+'.bin');
- const parts=await Promise.all(names.map(async name=>{
-   const r=await baseFetch(new URL(name,url),options);
-   if(!r.ok)throw new Error('Не удалось загрузить '+name);
-   return r.arrayBuffer();
- }));
- return new Blob(parts);
+ // For older browsers, keep the original gzip fallback and download serially.
+ if(typeof DecompressionStream!=='function'||typeof ReadableStream!=='function'){
+   const parts=[];for(const name of names){const r=await baseFetch(new URL(name,url),options);if(!r.ok)throw Error('Не удалось загрузить '+name);parts.push(await r.arrayBuffer());}
+   return fflate.gunzipSync(new Uint8Array(await new Blob(parts).arrayBuffer()));
+ }
+ let index=0,reader=null;
+ const compressed=new ReadableStream({async pull(controller){
+   try{while(true){if(!reader){if(index>=names.length){controller.close();return;}const name=names[index++];const r=await baseFetch(new URL(name,url),options);if(!r.ok||!r.body)throw Error('Не удалось загрузить '+name);reader=r.body.getReader();}
+     const {done,value}=await reader.read();if(done){reader.releaseLock();reader=null;continue;}controller.enqueue(value);return;}
+   }catch(e){controller.error(e);}
+ },cancel(reason){return reader?.cancel(reason);}});
+ return compressed.pipeThrough(new DecompressionStream('gzip'));
 }
 window.fetch=async (input,options)=>{
  const url=new URL(input instanceof Request?input.url:String(input),location.href);
  if(url.origin===location.origin && url.pathname.endsWith('/play.wasm')){
-  const blob=await getParts('engine',url,options);
-  const bytes=typeof DecompressionStream==='function'
-    ?blob.stream().pipeThrough(new DecompressionStream('gzip'))
-    :fflate.gunzipSync(new Uint8Array(await blob.arrayBuffer()));
+  const bytes=await getParts('engine',url,options);
   return new Response(bytes,{headers:{'Content-Type':'application/wasm','Content-Length':'39514754'}});
  }
 
@@ -208,7 +213,7 @@ function scheduleFlowAlign(){
 }
 function syncFlowBacking(w,h){
  const canvas=document.getElementById('canvas');if(!canvas)return;
- const ratio=Math.min(2,Math.max(1,window.devicePixelRatio||1));
+ const ratio=appleMobileDevice?Math.min(1.25,Math.sqrt(600000/(w*h))):Math.min(2,Math.max(1,window.devicePixelRatio||1));
  const bw=Math.round(w*ratio),bh=Math.round(h*ratio);
  // Canvas resize policy 0 lets the game observe these exact backing pixels.
  // CSS and the renderer now use the same full-screen aspect ratio.
@@ -271,6 +276,7 @@ window.StreetFlowInput={
  fullscreen(){const root=document.documentElement;restoreFlowViewport();try{if(document.fullscreenElement){document.exitFullscreen?.();return}const f=root.requestFullscreen||root.webkitRequestFullscreen;if(f){Promise.resolve(f.call(root)).then(()=>{screen.orientation?.lock?.('landscape').catch(()=>{});restoreFlowViewport()}).catch(()=>{})}}catch(err){}},
  shareRoom(url,code){if(navigator.share){navigator.share({title:'STUNT CULT',text:'Присоединяйся к комнате '+code,url}).catch(()=>{});return}if(navigator.clipboard?.writeText){navigator.clipboard.writeText(url).catch(()=>window.prompt('Скопируй ссылку комнаты',url));return}window.prompt('Скопируй ссылку комнаты',url)},
 
+ appleMobile:appleMobileDevice,
  mobile:/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1),
  safeArea(){const p=document.createElement('div');p.style.cssText='position:fixed;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);';document.body.append(p);const c=getComputedStyle(p),a={w:lastFlowWidth||innerWidth,h:lastFlowHeight||innerHeight,left:parseFloat(c.paddingLeft)||0,right:parseFloat(c.paddingRight)||0,top:parseFloat(c.paddingTop)||0,bottom:parseFloat(c.paddingBottom)||0};p.remove();return JSON.stringify(a)},
  open(value,placeholder,max,secret,callback){if(document.getElementById('flow-edit'))return;const el=document.createElement('div');el.id='flow-edit';el.innerHTML='<form><label for="flow-text">Ввод текста</label><input id="flow-text" autocomplete="off" autocapitalize="off" spellcheck="false"><div class="actions"><button type="button">Отмена</button><button type="submit">Готово</button></div></form>';const input=el.querySelector('input');input.value=value;input.placeholder=placeholder||'Введите текст';input.type=secret?'password':'text';input.maxLength=max;const form=el.querySelector('form');let done=false;const reposition=()=>{const v=window.visualViewport;if(v){el.style.height=v.height+'px';el.style.top=v.offsetTop+'px'}};const finish=ok=>{if(done)return;done=true;const txt=input.value;input.blur();window.visualViewport?.removeEventListener('resize',reposition);window.visualViewport?.removeEventListener('scroll',reposition);el.remove();document.body.classList.remove('editing');resizeFlow();callback(ok,txt)};form.addEventListener('submit',e=>{e.preventDefault();finish(true)});el.querySelector('button').onclick=()=>finish(false);document.body.classList.add('editing');document.body.append(el);window.visualViewport?.addEventListener('resize',reposition);window.visualViewport?.addEventListener('scroll',reposition);reposition();input.focus();input.select()}
@@ -707,8 +713,9 @@ if(flowIsIPhone&&flowCanvas){
  const originalFocus=flowCanvas.focus.bind(flowCanvas);
  flowCanvas.focus=(options)=>originalFocus({...options,preventScroll:true});
 }
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"play","experimentalVK":true,"mainPack":"play-v82.pck","fileSizes":{"play-v82.pck":714656,"play.wasm":39514754},"focusCanvas":false,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"play","experimentalVK":true,"mainPack":"play-v821.pck","fileSizes":{"play-v821.pck":715104,"play.wasm":39514754},"focusCanvas":false,"gdextensionLibs":[],"godotPoolSize":4};
 GODOT_CONFIG.focusCanvas=!flowIsIPhone;
+if(appleMobileDevice){GODOT_CONFIG.emscriptenPoolSize=1;GODOT_CONFIG.godotPoolSize=1;}
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 

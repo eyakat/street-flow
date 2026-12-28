@@ -1,27 +1,12 @@
-const CACHE='street-flow-gh-v82';
-const shell=['./','./play.html','./manifest.webmanifest','./stunt-icon512.png','./stunt-icon192.png','./stunt-touch.png','./stunt-splash.png','./icon75.svg','./hero.svg','./launch-hero75.svg','./display.ttf','./bold.ttf','./style.css','./launch.js','./play.js','./fflate.js','./play.audio.worklet.js','./play.audio.position.worklet.js','./play-v82.pck','./engine-0.bin','./engine-1.bin','./engine-2.bin','./engine-3.bin','./sound-motor74.wav','./sound-air74.wav','./sound-combustion75.wav','./sound-land74.wav','./sound-crash74.wav','./sound-scrape74.wav','./sound-confetti81.wav'];
-// The Godot engine binary did not change from 6.0. Reuse only those
-// identical cached binary parts during the update, rather than downloading
-// them again while the player is already loading the game.
-self.addEventListener('install',e=>e.waitUntil((async()=>{
- const cache=await caches.open(CACHE);
- const oldKeys=await caches.keys();
- const previous=oldKeys.includes('street-flow-gh-v81')?await caches.open('street-flow-gh-v81'):oldKeys.includes('street-flow-gh-v80')?await caches.open('street-flow-gh-v80'):oldKeys.includes('street-flow-gh-v79')?await caches.open('street-flow-gh-v79'):oldKeys.includes('street-flow-gh-v78')?await caches.open('street-flow-gh-v78'):oldKeys.includes('street-flow-gh-v77')?await caches.open('street-flow-gh-v77'):oldKeys.includes('street-flow-gh-v76')?await caches.open('street-flow-gh-v76'):oldKeys.includes('street-flow-gh-v75')?await caches.open('street-flow-gh-v75'):oldKeys.includes('street-flow-gh-v74')?await caches.open('street-flow-gh-v74'):oldKeys.includes('street-flow-gh-v73')?await caches.open('street-flow-gh-v73'):oldKeys.includes('street-flow-gh-v72')?await caches.open('street-flow-gh-v72'):oldKeys.includes('street-flow-gh-v71')?await caches.open('street-flow-gh-v71'):oldKeys.includes('street-flow-gh-v7')?await caches.open('street-flow-gh-v7'):oldKeys.includes('street-flow-gh-v6')?await caches.open('street-flow-gh-v6'):null;
- const shared=new Set(['./engine-0.bin','./engine-1.bin','./engine-2.bin','./engine-3.bin']);
- for(const file of shell){
-  try{
-   const req=new Request(new URL(file,self.registration.scope),{cache:'reload'});
-   const old=shared.has(file)&&previous?await previous.match(req):null;
-   const res=old||await fetch(req);
-   if(res.ok&&!res.redirected)await cache.put(req,res);
-  }catch{}
- }
- await self.skipWaiting();
-})()));
-self.addEventListener('activate',e=>e.waitUntil((async()=>{for(const key of await caches.keys())if(key.startsWith('street-flow-gh-v')&&key!==CACHE)await caches.delete(key);await self.clients.claim()})()));
+const CACHE='street-flow-gh-v821';
+const shell=['./','./play.html','./manifest.webmanifest','./stunt-icon512.png','./stunt-icon192.png','./stunt-touch.png','./stunt-splash.png','./icon75.svg','./hero.svg','./launch-hero75.svg','./display.ttf','./bold.ttf','./style.css','./launch.js','./play.js','./fflate.js','./play.audio.worklet.js','./play.audio.position.worklet.js','./play-v821.pck','./engine-0.bin','./engine-1.bin','./engine-2.bin','./engine-3.bin','./sound-motor74.wav','./sound-air74.wav','./sound-combustion75.wav','./sound-land74.wav','./sound-crash74.wav','./sound-scrape74.wav','./sound-confetti81.wav'];
+// Never pre-cache the engine while a player is loading it. Keep previously
+// downloaded binary parts available and fetch missing parts only on demand.
+self.addEventListener('install',e=>e.waitUntil(self.skipWaiting()));
+self.addEventListener('activate',e=>e.waitUntil((async()=>{await self.clients.claim()})()));
 // Native Safari media requests frequently use two-byte metadata ranges.
 // A cached full WAV can answer those requests even in standalone/offline use.
-const audioFiles=new Set(['sound-motor74.wav','sound-air74.wav','sound-combustion75.wav','sound-land74.wav','sound-crash74.wav','sound-scrape74.wav']);
+const audioFiles=new Set(['sound-motor74.wav','sound-air74.wav','sound-combustion75.wav','sound-land74.wav','sound-crash74.wav','sound-scrape74.wav','sound-confetti81.wav']);
 async function cachedAudioRange(req){
  const cache=await caches.open(CACHE);
  const fullReq=new Request(req.url,{credentials:'same-origin'});
@@ -60,7 +45,12 @@ self.addEventListener('fetch',e=>{
   return;
  }
  e.respondWith((async()=>{
- const cache=await caches.open(CACHE);if(req.mode!=='navigate'){const c=await cache.match(req);if(c)return c}
+ const cache=await caches.open(CACHE);
+ if(/\/engine-[0-3]\.bin$/.test(u.pathname)){
+  const cached=await caches.match(req);if(cached)return cached;
+  const response=await fetch(req);if(response.ok){e.waitUntil(cache.put(req,response.clone()).catch(()=>{}));}return response;
+ }
+ if(req.mode!=='navigate'){const c=await cache.match(req);if(c)return c}
  try{const response=await fetch(req);if(response.ok&&!response.redirected)await cache.put(req,response.clone()).catch(()=>{});return response}
  catch(err){const c=await cache.match(req);if(c)return c;if(req.mode==='navigate'){const f=await cache.match(new URL((u.pathname.endsWith('/play')||u.pathname.endsWith('/play.html'))?'play.html':'./',self.registration.scope));if(f)return f}throw err}
  })());
