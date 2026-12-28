@@ -278,355 +278,114 @@ window.StreetFlowInput={
 
 </script>
 <script>
-/* Original mechanical sound effects — stable buffer playback for desktops
-   and dedicated native media elements for iPhone/iPad. No music. */
+/* 8.2: one self-contained mixer with a native-media fallback on Safari.
+   No asset decode is required to start sound. Original nonmusical sound effects. */
 (() => {
  const appleMobile=/iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
- const asset={
-  motor:'./sound-motor74.wav',combustion:'./sound-combustion75.wav',air:'./sound-air74.wav',land:'./sound-land74.wav',
-  crash:'./sound-crash74.wav',scrape:'./sound-scrape74.wav',pop:'./sound-confetti81.wav'
- };
- const clamp=(v,min=0,max=1)=>Math.max(min,Math.min(max,Number(v)||0));
- let state={enabled:true,volume:.7,speed:0,throttle:0,scraping:false,bike:false,riding:false,combustion:false};
- function readState(enabled,volume,speed,throttle,scraping,bike,riding,combustion=false,combustion9=undefined){
-  // Seven-argument 7.4 callers remain electric. New clients append the
-  // combustion flag; an optional ninth explicit argument also works.
-  return {enabled:!!enabled,volume:clamp(volume),speed:clamp(speed,0,30),throttle:clamp(throttle),scraping:!!scraping,bike:!!bike,riding:!!riding,combustion:(combustion9===undefined?combustion:combustion9)===true};
+ const assets={motor:'./sound-motor74.wav',combustion:'./sound-combustion75.wav',air:'./sound-air74.wav',land:'./sound-land74.wav',crash:'./sound-crash74.wav',scrape:'./sound-scrape74.wav',pop:'./sound-confetti81.wav'};
+ let state={enabled:true,volume:.7,speed:0,gas:0,scraping:false,riding:false,combustion:false};
+ let ctx=null,master=null,fxBus=null,loops={},buffers={},listeners=new Set(),pending=false;
+ let blocked=false,hidden=!!document.hidden,lastScrape=false,media={},fallbackActive=false;
+ const clamp=(n,lo=0,hi=1)=>Math.min(hi,Math.max(lo,Number(n)||0));
+ const audible=()=>state.enabled&&state.volume>.001&&!hidden&&!document.hidden;
+ const running=()=>!!ctx&&ctx.state==='running';
+ function session(){try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch{}}
+ function notifyContext(){if(running())for(const fn of listeners)try{fn(ctx)}catch{}}
+ function set(param,v,t=.08){if(!ctx||!param)return;try{param.setTargetAtTime(v,ctx.currentTime,t)}catch{try{param.value=v}catch{}}}
+ // Generate a guaranteed PCM fallback before any network fetch. All effects
+ // are original mechanical noise/harmonics, not music or sampled recordings.
+ function pcm(name){
+  const sr=22050,n=Math.round(sr*(name==='motor'||name==='combustion'||name==='air'?2:name==='scrape'?.38:.30)),a=ctx.createBuffer(1,n,sr),x=a.getChannelData(0);
+  let seed=217,low=0,mid=0;
+  for(let i=0;i<n;i++){const t=i/sr;seed=(Math.imul(seed,1664525)+1013904223)|0;const r=(seed>>>0)/2147483648-1;low+=(r-low)*.035;mid+=(r-mid)*.38;
+   let y=0;
+   if(name==='motor')y=.34*Math.sin(2*Math.PI*92*t+.18*Math.sin(2*Math.PI*12*t))+.11*Math.sin(2*Math.PI*184*t)+.055*Math.sin(2*Math.PI*368*t)+.07*mid;
+   else if(name==='combustion')y=(.26*Math.sin(2*Math.PI*48*t)+.14*Math.sin(2*Math.PI*96*t)+.18*mid)*(.78+.18*Math.sin(2*Math.PI*24*t));
+   else if(name==='air')y=.5*low+.28*mid;
+   else if(name==='scrape')y=(r-low)*.24*Math.exp(-t*7);
+   else y=(.42*mid+.15*Math.sin(2*Math.PI*(name==='crash'?48:105)*t))*Math.exp(-t*(name==='pop'?21:name==='crash'?8:15))*Math.min(1,t*900);
+   x[i]=clamp(y,-.95,.95);
+  }return a;
  }
- const enabledNow=()=>state.enabled&&state.volume>.001&&!document.hidden;
- function installGesture(fn){
-  // Touch devices activate on touch/pointer release. Some browsers also emit
-  // a synthetic follow-up click, so each engine deduplicates attempts.
-  for(const event of (appleMobile?['touchend','pointerup','click','keydown']:['pointerup','touchend','click','keydown','pointerdown','touchstart']))
-   window.addEventListener(event,fn,{capture:true,passive:true});
- }
- let lastScrape=0;
- function hitScrape(previous,play){
-  if(!previous&&state.scraping&&state.riding&&enabledNow()){
-   const now=Date.now();
-   if(!lastScrape||now-lastScrape>720){lastScrape=now;play('scrape',state.volume)}
-  }
- }
-
- // iOS supports a single Web Audio mixer. Prefer that over simultaneous
- // HTML media elements; the native implementation remains a fallback only.
- if(window.AudioContext||window.webkitAudioContext){
-  // One AudioContext per page and continuous, original PCM buffer loops.
-  // Rate and gain changes are smoothed in the audio graph; no oscillator
-  // whine, play/pause per throttle tick, or duplicate gesture resumes.
-  let ctx=null,master=null,effectsBus=null,nodes={},buffers={},loading=null;
-  let unlocked=false,resuming=false,forceSilent=false,lastAttempt=0,pendingEffect=null,resumeSeq=0;
-  const contextListeners=new Set();
-  function announceContext(){
-   if(ctx&&ctx.state==='running')for(const listener of contextListeners)try{listener(ctx)}catch{}
-  }
-  function smooth(param,value,tau=.11){
-   if(!param||!ctx)return;
-   try{
-    if(typeof param.cancelAndHoldAtTime==='function')param.cancelAndHoldAtTime(ctx.currentTime);
-    else param.cancelScheduledValues(ctx.currentTime);
-   }catch{try{param.cancelScheduledValues(ctx.currentTime)}catch{}}
-   try{param.setTargetAtTime(value,ctx.currentTime,tau)}catch{try{param.value=value}catch{}}
-  }
-  function decode(data){
-   return new Promise((resolve,reject)=>{
-    try{const p=ctx.decodeAudioData(data,resolve,reject);if(p?.then)p.then(resolve,reject)}catch(e){reject(e)}
-   });
-  }
-  function loop(name){
-   if(nodes[name]||!buffers[name]||!ctx)return;
-   const source=ctx.createBufferSource(),gain=ctx.createGain();
-   source.buffer=buffers[name];source.loop=true;source.playbackRate.value=1;gain.gain.value=0;
-   source.connect(gain);gain.connect(master);source.start();nodes[name]={source,gain};
-  }
-  function loadAssets(){
-   if(loading||!ctx)return loading;
-   const missing=Object.keys(asset).filter(k=>!buffers[k]);
-   if(!missing.length)return Promise.resolve();
-   loading=Promise.allSettled(missing.map(async k=>{
-    const response=await fetch(asset[k],{cache:'force-cache'});
-    if(!response.ok)throw Error('audio unavailable');
-    buffers[k]=await decode(await response.arrayBuffer());
-   })).then(()=>{
-    loading=null;loop('motor');loop('combustion');loop('air');apply();drainEffect();
-   });
-   return loading;
-  }
-  function init(){
-   if(ctx)return true;
+ function init(){
+  if(ctx)return true;
+  try{
    const C=window.AudioContext||window.webkitAudioContext;if(!C)return false;
-   try{
-    ctx=new C();master=ctx.createGain();effectsBus=ctx.createGain();
-    master.gain.value=0;effectsBus.gain.value=0;
-    master.connect(ctx.destination);effectsBus.connect(ctx.destination);
-    if(typeof ctx.addEventListener==='function')ctx.addEventListener('statechange',()=>{
-     unlocked=ctx.state==='running';apply();if(unlocked){drainEffect();announceContext()}
-    });
-    loadAssets();return true;
-   }catch(e){console.warn('Stunt Cult audio unavailable',e.message);ctx=null;master=null;effectsBus=null;return false}
-  }
-  function apply(){
-   if(!ctx||!master)return;
-   const on=enabledNow()&&unlocked&&!forceSilent;
-   const riding=on&&state.riding;
-   const speed=clamp(state.speed/24),gas=state.throttle;
-   smooth(master.gain,riding?state.volume:0,riding?.15:.06);
-   smooth(effectsBus.gain,on?1:0,.04);
-   if(nodes.motor){
-    smooth(nodes.motor.source.playbackRate,clamp(.88+speed*.42+gas*.08+(state.bike?.045:0),.75,1.45),.19);
-    smooth(nodes.motor.gain.gain,state.combustion?0:.16+speed*.56+gas*.22,.14);
+   ctx=new C();master=ctx.createGain();fxBus=ctx.createGain();master.gain.value=0;fxBus.gain.value=0;
+   master.connect(ctx.destination);fxBus.connect(ctx.destination);
+   for(const name in assets)buffers[name]=pcm(name);
+   for(const name of ['motor','combustion','air']){
+    const source=ctx.createBufferSource(),gain=ctx.createGain();source.buffer=buffers[name];source.loop=true;gain.gain.value=0;source.connect(gain);gain.connect(master);source.start();loops[name]={source,gain};
    }
-   if(nodes.combustion){
-    // Exhaust bed has its own RPM-like dynamics; switch through gain ramps
-    // instead of recreating sources or letting both engines remain audible.
-    smooth(nodes.combustion.source.playbackRate,clamp(.82+speed*.54+gas*.24,.76,1.65),.24);
-    smooth(nodes.combustion.gain.gain,state.combustion?.29+speed*.42+gas*.19:0,.14);
-   }
-   if(nodes.air){
-    smooth(nodes.air.source.playbackRate,.88+speed*.27,.24);
-    smooth(nodes.air.gain.gain,speed*speed*.48,.17);
-   }
+   ctx.addEventListener?.('statechange',()=>{if(running()){stopMedia();notifyContext()}apply()});
+   return true;
+  }catch(e){console.warn('audio init',e);ctx=null;return false}
+ }
+ function native(name,loop=false){
+  if(media[name])return media[name];
+  const a=document.createElement('audio');a.src=assets[name];a.loop=loop;a.preload='auto';a.playsInline=true;a.setAttribute('playsinline','');
+  a.hidden=true;document.body.appendChild(a);media[name]=a;return a;
+ }
+ function stopMedia(){for(const a of Object.values(media))try{a.pause()}catch{}fallbackActive=false}
+ function nativeSync(trusted=false){
+  if(running()||!audible()||!state.riding){stopMedia();return}
+  if(!trusted&&!fallbackActive)return;
+  const name=state.combustion?'combustion':'motor';
+  for(const n of ['motor','combustion'])if(n!==name&&media[n])media[n].pause();
+  const a=native(name,true);a.volume=clamp(state.volume);a.muted=false;
+  if(a.paused)try{Promise.resolve(a.play()).then(()=>{fallbackActive=!a.paused&&!running()&&audible();if(!fallbackActive)a.pause()}).catch(()=>{fallbackActive=false})}catch{}
+ }
+ function apply(){
+  if(!ctx||!master)return;
+  const on=audible()&&running(),ride=on&&state.riding;
+  const speed=clamp(state.speed/24),gas=state.gas;
+  set(master.gain,ride?state.volume:0);set(fxBus.gain,on?1:0);
+  for(const key of ['motor','combustion']){
+   const l=loops[key];if(!l)continue;
+   const selected=(key==='combustion')===state.combustion;
+   set(l.gain.gain,selected?(key==='combustion'?.36:.19)+speed*.60+gas*.24:0);
+   set(l.source.playbackRate,clamp(.85+speed*.52+gas*.12,.7,1.58),.16);
   }
-  function play(name,volume,queue=true){
-   if(!enabledNow()||forceSilent)return;
-   if(!ctx||!unlocked||ctx.state!=='running'||!buffers[name]){
-    // The settings test button may be clicked during decode. Keep one
-    // recent explicit effect instead of creating a burst at unlock.
-    if(queue)pendingEffect={name,volume,at:Date.now()};
-    return;
-   }
-   try{
-    const source=ctx.createBufferSource(),gain=ctx.createGain();source.buffer=buffers[name];
-    gain.gain.value=clamp(volume)*.85;
-    source.connect(gain);gain.connect(effectsBus);source.start();
-    source.onended=()=>{source.disconnect();gain.disconnect()};
-   }catch{}
-  }
-  function drainEffect(){
-   if(!pendingEffect)return;
-   if(Date.now()-pendingEffect.at>2200||!enabledNow()||forceSilent){pendingEffect=null;return}
-   if(ctx&&unlocked&&buffers[pendingEffect.name]){
-    const p=pendingEffect;pendingEffect=null;play(p.name,p.volume,false);
-   }
-  }
-  function unlock(e){
-   // Local music may need this same mixer even with game effects muted.
-   // Only actual user gestures are allowed to initiate/resume it.
-   if(e&&e.isTrusted===false||document.hidden||(!enabledNow()&&!window.StuntMusic?.wantsAudio?.()))return;
-   forceSilent=false;
-   if(appleMobile)try{if(navigator.audioSession&&navigator.audioSession.type!=='playback')navigator.audioSession.type='playback'}catch{}
-   if(!init())return;
-   if(ctx.state==='running'){
-    unlocked=true;apply();drainEffect();announceContext();
-    if(!loading&&Object.keys(buffers).length<Object.keys(asset).length&&Date.now()-lastAttempt>1000){lastAttempt=Date.now();loadAssets()}
-    return;
-   }
-   const now=Date.now();
-   if((resuming&&now-lastAttempt<900)||(lastAttempt&&now-lastAttempt<160))return;
-   lastAttempt=now;resuming=true;const seq=++resumeSeq;
-   try{
-    Promise.resolve(ctx.resume()).then(()=>{
-     if(seq!==resumeSeq)return;resuming=false;unlocked=ctx.state==='running';apply();drainEffect();announceContext();
-    }).catch(()=>{if(seq===resumeSeq){resuming=false;unlocked=false;apply()}});
-   }catch{if(seq===resumeSeq){resuming=false;unlocked=false}}
-  }
-  installGesture(unlock);
-  document.addEventListener('visibilitychange',()=>{
-   if(document.hidden){forceSilent=true;pendingEffect=null;apply()}
-   else{forceSilent=false;unlocked=!!ctx&&ctx.state==='running';apply()}
-  });
-  window.addEventListener('pagehide',()=>{forceSilent=true;pendingEffect=null;apply()});
-  window.addEventListener('pageshow',()=>{if(!document.hidden){forceSilent=false;apply()}});
-  window.StreetFlowAudio={
-   getContext(){return ctx},
-   onContextReady(listener){
-    if(typeof listener!=='function')return;
-    contextListeners.add(listener);
-    if(ctx&&ctx.state==='running')try{listener(ctx)}catch{}
-    return ()=>contextListeners.delete(listener);
-   },
-   requestContextFromGesture(event){if(event?.isTrusted===true)unlock(event);return ctx},
-   update(enabled,volume,speed,throttle,scraping,bike,riding,combustion=false,combustion9=undefined){
-    const old=state.scraping;
-    state=readState(enabled,volume,speed,throttle,scraping,bike,riding,combustion,combustion9);
-    if(state.enabled&&!document.hidden)forceSilent=false;
-    if(!enabledNow())pendingEffect=null;
-    apply();hitScrape(old,play);
-   },
-   effect(kind,volume){play(Number(kind)===2?'pop':Number(kind)===1?'crash':'land',volume)},
-   silence(){forceSilent=true;state.riding=false;pendingEffect=null;apply()}
-  };
-  return;
+  if(loops.air)set(loops.air.gain.gain,speed*speed*.67);
  }
-
- /* iOS uses actual decoded media files. Never swap an effect's source or
-    change the motor playback rate during a ride: those operations and
-    repeated play/pause at near-zero throttle produced WebKit stuttering. */
- function mediaSession(){
-  try{if(navigator.audioSession&&navigator.audioSession.type!=='playback')navigator.audioSession.type='playback'}catch{}
+ function effect(name,v){
+  if(!audible())return false;
+  if(running()&&buffers[name])try{const source=ctx.createBufferSource(),gain=ctx.createGain();source.buffer=buffers[name];gain.gain.value=clamp(v)*.78;source.connect(gain);gain.connect(fxBus);source.start();source.onended=()=>{source.disconnect();gain.disconnect()};return true}catch{}
+  if(!fallbackActive)return false;
+  try{const a=native(name);a.volume=clamp(v);a.currentTime=0;Promise.resolve(a.play()).catch(()=>{});return true}catch{return false}
  }
- mediaSession();
- let fx={};
- const motors={
-  electric:{audio:null,confirmed:false,blocked:false,pending:false,pausedByUs:false},
-  combustion:{audio:null,confirmed:false,blocked:false,pending:false,pausedByUs:false}
- };
- const selectedKey=()=>state.combustion?'combustion':'electric';
- const selected=()=>motors[selectedKey()];
- let lastTap=0,fxPrimed=false,forceSilent=false,testUntil=0,testTimer=0;
- let generation=0,lastFxPrime=0;
- const fxPrimeAttempts={};
- const fxPending=new Set(),fxBlocked=new Set();
- function makeAudio(src,loop){
-  const a=new Audio(src);
-  a.preload='auto';a.loop=loop;a.muted=false;a.playbackRate=1;
-  a.setAttribute('playsinline','');a.setAttribute('webkit-playsinline','');
-  try{a.preservesPitch=true;a.webkitPreservesPitch=true}catch{}
-  return a;
+ function unlock(e){
+  if(e?.isTrusted!==true||document.hidden)return;
+  hidden=false;session();
+  if(!state.enabled&&!window.StuntMusic?.wantsAudio?.())return;
+  if(!init()){nativeSync(true);return}
+  if(running()){blocked=false;stopMedia();apply();notifyContext();return}
+  // Safari can reject asynchronous autoplay. Resume on the actual gesture
+  // and start the same native audio element as a parallel fallback, then
+  // silence it atomically when the WebAudio context actually runs.
+  if(appleMobile)nativeSync(true);
+  if(pending)return;
+  pending=true;try{Promise.resolve(ctx.resume()).then(()=>{pending=false;blocked=!running();if(running()){stopMedia();apply();notifyContext()}}).catch(()=>{pending=false;blocked=true})}catch{pending=false;blocked=true}
  }
- function ensure(){
-  for(const [key,slot] of Object.entries(motors)){
-   if(slot.audio)continue;
-   const a=makeAudio(key==='combustion'?asset.combustion:asset.motor,true);
-   slot.audio=a;
-   // No source swaps. Each native element is unlocked independently and
-   // an interrupted selected engine waits for the next real gesture.
-   a.addEventListener?.('pause',()=>{
-    if(!slot.pausedByUs&&selectedKey()===key&&wanted()&&!slot.pending){slot.blocked=true;showButton()}
-   });
-   a.addEventListener?.('error',()=>{slot.blocked=true;if(selectedKey()===key)showButton()});
-  }
-  if(!fx.land){
-   for(const name of ['land','crash','scrape','pop'])fx[name]=makeAudio(asset[name],false);
-  }
- }
- function volume(a,v){
-  // iOS may honor only system media volume; never force a nonzero floor.
-  try{const x=clamp(v);if(Math.abs(a.volume-x)>.015)a.volume=x}catch{}
- }
- function wanted(){
-  return enabledNow()&&!forceSilent&&(state.riding||Date.now()<testUntil);
- }
- function pauseMotor(slot){
-  const a=slot.audio;
-  if(!a)return;
-  // Mute even a delayed play promise before it can produce an obsolete
-  // second motor for a different vehicle after a mode change.
-  if(!a.muted)a.muted=true;
-  if(!a.paused){slot.pausedByUs=true;try{a.pause()}finally{slot.pausedByUs=false}}
- }
- function pauseAllMotors(){for(const slot of Object.values(motors))pauseMotor(slot)}
- function stopEffects(){
-  for(const a of Object.values(fx))if(a&&!a.paused)a.pause();
- }
- function showButton(){} // no overlay; settings remain the only sound controls
- function primeEffects(explicit=false){
-  const now=Date.now();
-  if(fxPrimed&&(!fxBlocked.size||(!explicit&&now-lastFxPrime<2500)))return;
-  const first=!fxPrimed;fxPrimed=true;lastFxPrime=now;
-  // Start each effect only once in a trusted event, muted, then park it.
-  // Separate static sources eliminate WebKit load gaps on real land/crash.
-  // Faulted elements can be tried once more after a different real gesture.
-  for(const [name,a] of Object.entries(fx)){
-   if(fxPending.has(name)||(!first&&!fxBlocked.has(name)))continue;
-   if(!explicit&&(fxPrimeAttempts[name]||0)>=2)continue;
-   fxPrimeAttempts[name]=(fxPrimeAttempts[name]||0)+1;fxBlocked.delete(name);
-   a.muted=true;
-   fxPending.add(name);
-   try{
-    Promise.resolve(a.play()).then(()=>{
-     a.pause();try{a.currentTime=0}catch{};a.muted=false;fxPending.delete(name);
-    }).catch(()=>{a.muted=false;fxPending.delete(name);fxBlocked.add(name)});
-   }catch{a.muted=false;fxPending.delete(name);fxBlocked.add(name)}
-  }
- }
- function playMotor(trusted=false){
-  if(!wanted())return;
-  const key=selectedKey(),slot=selected();
-  if(slot.pending||(!trusted&&(!slot.confirmed||slot.blocked)))return;
-  ensure();
-  const a=slot.audio;
-  for(const [otherKey,other] of Object.entries(motors))if(otherKey!==key)pauseMotor(other);
-  if(!a.paused){a.muted=false;slot.confirmed=true;slot.blocked=false;showButton();return}
-  slot.pending=true;a.muted=false;volume(a,state.volume);
-  const ticket=generation;
-  try{
-   Promise.resolve(a.play()).then(()=>{
-    slot.pending=false;slot.confirmed=true;slot.blocked=false;
-    if(!wanted()||selectedKey()!==key)pauseMotor(slot);
-    else a.muted=false;
-    showButton();
-   }).catch(()=>{
-    slot.pending=false;
-    if(ticket===generation&&wanted()&&selectedKey()===key){slot.blocked=true;showButton()}
-   });
-  }catch{slot.pending=false;if(wanted()&&selectedKey()===key){slot.blocked=true;showButton()}}
- }
- function playEffect(name,v){
-  if(!enabledNow()||forceSilent)return;
-  ensure();
-  const a=fx[name];
-  if(!a||fxPending.has(name)||fxBlocked.has(name)||!a.paused)return;
-  a.muted=false;volume(a,v);
-  try{a.currentTime=0}catch{}
-  fxPending.add(name);
-  try{
-   Promise.resolve(a.play()).then(()=>{
-    fxPending.delete(name);
-    if(!enabledNow()||forceSilent)a.pause();
-   }).catch(()=>{fxPending.delete(name);fxBlocked.add(name)});
-  }catch{fxPending.delete(name);fxBlocked.add(name)}
- }
- function sync(){
-  const key=selectedKey();
-  for(const [otherKey,other] of Object.entries(motors))if(otherKey!==key)pauseMotor(other);
-  if(wanted()){
-   ensure();
-   const slot=selected(),a=slot.audio;
-   volume(a,state.volume);
-   // A running selected motor is not restarted at zero gas/speed.
-   // Inactive motor stays muted/stopped even if its promise arrives later.
-   if(a.paused&&slot.confirmed&&!slot.blocked)playMotor(false);
-  }else pauseAllMotors();
-  if(!enabledNow()||forceSilent)stopEffects();
-  showButton();
- }
- function trustedTap(e){
-  if(e&&e.isTrusted===false||!enabledNow())return;
-  const now=Date.now();
-  if(lastTap&&now-lastTap<190)return;
-  lastTap=now;forceSilent=false;mediaSession();ensure();primeEffects();
-  const slot=selected();
-  if(state.riding&&slot.audio.paused&&!slot.pending){slot.blocked=false;playMotor(true)}
- }
- installGesture(trustedTap);
- document.addEventListener('DOMContentLoaded',()=>{ensure();showButton()});
- function background(){
-  generation++;forceSilent=true;testUntil=0;clearTimeout(testTimer);
-  pauseAllMotors();stopEffects();showButton();
- }
- function foreground(){
-  forceSilent=false;mediaSession();
-  // One permitted prior media activation may be resumed; if WebKit rejects,
-  // recover on the next ordinary game interaction.
-  sync();
- }
- document.addEventListener('visibilitychange',()=>{if(document.hidden)background();else foreground()});
- window.addEventListener('pagehide',background);
- window.addEventListener('pageshow',()=>{if(!document.hidden)foreground()});
+ for(const evt of ['pointerdown','pointerup','touchstart','touchend','click','keydown'])window.addEventListener(evt,unlock,{capture:true,passive:true});
+ function background(){hidden=true;stopMedia();apply()}
+ function foreground(){hidden=!!document.hidden;apply()}
+ document.addEventListener('visibilitychange',()=>document.hidden?background():foreground());
+ window.addEventListener('pagehide',background);window.addEventListener('pageshow',foreground);
  window.StreetFlowAudio={
-  getContext(){return null},onContextReady(){},requestContextFromGesture(){return null},
-  update(enabled,volumeValue,speed,throttle,scraping,bike,riding,combustion=false,combustion9=undefined){
-   const old=state.scraping,wasWanted=wanted(),wasKey=selectedKey();
-   state=readState(enabled,volumeValue,speed,throttle,scraping,bike,riding,combustion,combustion9);
-   if(state.enabled&&!document.hidden)forceSilent=false;
-   if(wasKey!==selectedKey()){
-    generation++;lastTap=0;pauseMotor(motors[wasKey]);
-   }else if(wasWanted&&!wanted())generation++;
-   sync();hitScrape(old,playEffect);
+  getContext:()=>ctx, onContextReady(fn){if(typeof fn==='function'){listeners.add(fn);if(running())fn(ctx)}},
+  requestContextFromGesture(e){unlock(e);return ctx},
+  visible:()=>!document.hidden,
+  usable:()=>running()||fallbackActive,
+  status:()=>!audible()?'ВЫКЛ':running()?'Web Audio · готов':fallbackActive?'Медиаплеер · готов':blocked?'Звук ждёт касания':'Коснись экрана для звука',
+  update(enabled,volume,speed,throttle,scraping,bike,riding,combustion){
+   state={enabled:!!enabled,volume:clamp(volume),speed:clamp(speed,0,30),gas:clamp(throttle),scraping:!!scraping,riding:!!riding,combustion:!!combustion};
+   if(!document.hidden)hidden=false;
+   apply();nativeSync(false);
+   if(state.scraping&&!lastScrape)effect('scrape',state.volume*.65);lastScrape=state.scraping;
   },
-  effect(kind,v){playEffect(Number(kind)===2?'pop':Number(kind)===1?'crash':'land',v)},
-  silence(){generation++;state.riding=false;forceSilent=true;testUntil=0;clearTimeout(testTimer);pauseAllMotors();stopEffects();showButton()}
+  effect(kind,v){return effect(Number(kind)===2?'pop':Number(kind)===1?'crash':'land',v)},
+  silence(){state.riding=false;stopMedia();apply()}
  };
 })();
 </script>
@@ -777,7 +536,8 @@ window.StreetFlowInput={
  function attemptPlay(trusted){
   if(!shouldPlay()||(!trusted&&blocked)){pause();return}
   const ctx=window.StreetFlowAudio?.getContext?.();
-  if(!ctx||ctx.state!=='running'||!ensureMedia(ctx))return;
+  if(!ctx||ctx.state!=='running'){if(!trusted)return;try{if(!media){media=new Audio();media.preload='metadata';media.setAttribute('playsinline','');media.addEventListener('ended',()=>advance(false))}if(currentURL&&media.src!==currentURL)media.src=currentURL;media.volume=gainValue();Promise.resolve(media.play()).catch(()=>{});}catch{}return}
+  if(!ensureMedia(ctx))return;
   if(!currentURL)return;
   if(media.src!==currentURL&&media.currentSrc!==currentURL)media.src=currentURL;
   setGain();
@@ -947,7 +707,7 @@ if(flowIsIPhone&&flowCanvas){
  const originalFocus=flowCanvas.focus.bind(flowCanvas);
  flowCanvas.focus=(options)=>originalFocus({...options,preventScroll:true});
 }
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"play","experimentalVK":true,"mainPack":"play-v81.pck","fileSizes":{"play-v81.pck":686320,"play.wasm":39514754},"focusCanvas":false,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"play","experimentalVK":true,"mainPack":"play-v82.pck","fileSizes":{"play-v82.pck":714656,"play.wasm":39514754},"focusCanvas":false,"gdextensionLibs":[],"godotPoolSize":4};
 GODOT_CONFIG.focusCanvas=!flowIsIPhone;
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
