@@ -42,6 +42,7 @@ window.StreetFlowPlate={
 
 </script>
 <script>
+let appleGraphicsQuality=1;
 const appleMobileDevice=/iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 // On mobile, stream and compile the engine rather than accumulating four compressed buffers.
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(console.warn);
@@ -213,7 +214,7 @@ function scheduleFlowAlign(){
 }
 function syncFlowBacking(w,h){
  const canvas=document.getElementById('canvas');if(!canvas)return;
- const ratio=appleMobileDevice?Math.min(1.25,Math.sqrt(600000/(w*h))):Math.min(2,Math.max(1,window.devicePixelRatio||1));
+ const ratio=appleMobileDevice?Math.min([1,1.25,1.45,1.7][appleGraphicsQuality],Math.sqrt([420000,600000,800000,1050000][appleGraphicsQuality]/(w*h))):Math.min(2,Math.max(1,window.devicePixelRatio||1));
  const bw=Math.round(w*ratio),bh=Math.round(h*ratio);
  // Canvas resize policy 0 lets the game observe these exact backing pixels.
  // CSS and the renderer now use the same full-screen aspect ratio.
@@ -266,6 +267,7 @@ function restoreFlowViewport(){
 }
 window.addEventListener('orientationchange',restoreFlowViewport,{passive:true});
 window.addEventListener('pageshow',restoreFlowViewport,{passive:true});
+window.addEventListener('pagehide',()=>{try{localStorage.removeItem('stunt-graphics-active')}catch{}},{passive:true});
 document.addEventListener('fullscreenchange',resizeFlow);
 document.addEventListener('webkitfullscreenchange',resizeFlow);
 document.addEventListener('visibilitychange',resizeFlow);
@@ -277,6 +279,8 @@ window.StreetFlowInput={
  shareRoom(url,code){if(navigator.share){navigator.share({title:'STUNT CULT',text:'Присоединяйся к комнате '+code,url}).catch(()=>{});return}if(navigator.clipboard?.writeText){navigator.clipboard.writeText(url).catch(()=>window.prompt('Скопируй ссылку комнаты',url));return}window.prompt('Скопируй ссылку комнаты',url)},
 
  appleMobile:appleMobileDevice,
+ graphicsRecover(){try{const key='stunt-graphics-active';const interrupted=localStorage.getItem(key)==='high';localStorage.removeItem(key);return interrupted;}catch{return false;}},
+ graphicsQuality(q){const v=Math.max(0,Math.min(3,Math.round(Number(q)||0)));try{if(v>=2)localStorage.setItem('stunt-graphics-active','high');else localStorage.removeItem('stunt-graphics-active');}catch{}if(appleGraphicsQuality!==v){appleGraphicsQuality=v;resizeFlow();}},
  mobile:/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1),
  safeArea(){const p=document.createElement('div');p.style.cssText='position:fixed;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);';document.body.append(p);const c=getComputedStyle(p),a={w:lastFlowWidth||innerWidth,h:lastFlowHeight||innerHeight,left:parseFloat(c.paddingLeft)||0,right:parseFloat(c.paddingRight)||0,top:parseFloat(c.paddingTop)||0,bottom:parseFloat(c.paddingBottom)||0};p.remove();return JSON.stringify(a)},
  open(value,placeholder,max,secret,callback){if(document.getElementById('flow-edit'))return;const el=document.createElement('div');el.id='flow-edit';el.innerHTML='<form><label for="flow-text">Ввод текста</label><input id="flow-text" autocomplete="off" autocapitalize="off" spellcheck="false"><div class="actions"><button type="button">Отмена</button><button type="submit">Готово</button></div></form>';const input=el.querySelector('input');input.value=value;input.placeholder=placeholder||'Введите текст';input.type=secret?'password':'text';input.maxLength=max;const form=el.querySelector('form');let done=false;const reposition=()=>{const v=window.visualViewport;if(v){el.style.height=v.height+'px';el.style.top=v.offsetTop+'px'}};const finish=ok=>{if(done)return;done=true;const txt=input.value;input.blur();window.visualViewport?.removeEventListener('resize',reposition);window.visualViewport?.removeEventListener('scroll',reposition);el.remove();document.body.classList.remove('editing');resizeFlow();callback(ok,txt)};form.addEventListener('submit',e=>{e.preventDefault();finish(true)});el.querySelector('button').onclick=()=>finish(false);document.body.classList.add('editing');document.body.append(el);window.visualViewport?.addEventListener('resize',reposition);window.visualViewport?.addEventListener('scroll',reposition);reposition();input.focus();input.select()}
@@ -713,7 +717,7 @@ if(flowIsIPhone&&flowCanvas){
  const originalFocus=flowCanvas.focus.bind(flowCanvas);
  flowCanvas.focus=(options)=>originalFocus({...options,preventScroll:true});
 }
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"play","experimentalVK":true,"mainPack":"play-v821.pck","fileSizes":{"play-v821.pck":715104,"play.wasm":39514754},"focusCanvas":false,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"play","experimentalVK":true,"mainPack":"play-v822.pck","fileSizes":{"play-v822.pck":715984,"play.wasm":39514754},"focusCanvas":false,"gdextensionLibs":[],"godotPoolSize":4};
 GODOT_CONFIG.focusCanvas=!flowIsIPhone;
 if(appleMobileDevice){GODOT_CONFIG.emscriptenPoolSize=1;GODOT_CONFIG.godotPoolSize=1;}
 const GODOT_THREADS_ENABLED = false;

@@ -1,5 +1,5 @@
-const CACHE='street-flow-gh-v821';
-const shell=['./','./play.html','./manifest.webmanifest','./stunt-icon512.png','./stunt-icon192.png','./stunt-touch.png','./stunt-splash.png','./icon75.svg','./hero.svg','./launch-hero75.svg','./display.ttf','./bold.ttf','./style.css','./launch.js','./play.js','./fflate.js','./play.audio.worklet.js','./play.audio.position.worklet.js','./play-v821.pck','./engine-0.bin','./engine-1.bin','./engine-2.bin','./engine-3.bin','./sound-motor74.wav','./sound-air74.wav','./sound-combustion75.wav','./sound-land74.wav','./sound-crash74.wav','./sound-scrape74.wav','./sound-confetti81.wav'];
+const CACHE='street-flow-gh-v822';
+const shell=['./','./play.html','./manifest.webmanifest','./stunt-icon512.png','./stunt-icon192.png','./stunt-touch.png','./stunt-splash.png','./icon75.svg','./hero.svg','./launch-hero75.svg','./display.ttf','./bold.ttf','./style.css','./launch.js','./play.js','./fflate.js','./play.audio.worklet.js','./play.audio.position.worklet.js','./play-v822.pck','./engine-0.bin','./engine-1.bin','./engine-2.bin','./engine-3.bin','./sound-motor74.wav','./sound-air74.wav','./sound-combustion75.wav','./sound-land74.wav','./sound-crash74.wav','./sound-scrape74.wav','./sound-confetti81.wav'];
 // Never pre-cache the engine while a player is loading it. Keep previously
 // downloaded binary parts available and fetch missing parts only on demand.
 self.addEventListener('install',e=>e.waitUntil(self.skipWaiting()));
