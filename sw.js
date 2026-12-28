@@ -1,5 +1,5 @@
-const CACHE='street-flow-gh-v79';
-const shell=['./','./play.html','./manifest.webmanifest','./stunt-icon512.png','./stunt-icon192.png','./stunt-touch.png','./stunt-splash.png','./icon75.svg','./hero.svg','./launch-hero75.svg','./display.ttf','./bold.ttf','./style.css','./launch.js','./play.js','./fflate.js','./play.audio.worklet.js','./play.audio.position.worklet.js','./play-v79.pck','./engine-0.bin','./engine-1.bin','./engine-2.bin','./engine-3.bin','./sound-motor74.wav','./sound-air74.wav','./sound-combustion75.wav','./sound-land74.wav','./sound-crash74.wav','./sound-scrape74.wav'];
+const CACHE='street-flow-gh-v80';
+const shell=['./','./play.html','./manifest.webmanifest','./stunt-icon512.png','./stunt-icon192.png','./stunt-touch.png','./stunt-splash.png','./icon75.svg','./hero.svg','./launch-hero75.svg','./display.ttf','./bold.ttf','./style.css','./launch.js','./play.js','./fflate.js','./play.audio.worklet.js','./play.audio.position.worklet.js','./play-v80.pck','./engine-0.bin','./engine-1.bin','./engine-2.bin','./engine-3.bin','./sound-motor74.wav','./sound-air74.wav','./sound-combustion75.wav','./sound-land74.wav','./sound-crash74.wav','./sound-scrape74.wav'];
 // The Godot engine binary did not change from 6.0. Reuse only those
 // identical cached binary parts during the update, rather than downloading
 // them again while the player is already loading the game.
