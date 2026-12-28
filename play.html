@@ -284,7 +284,7 @@ window.StreetFlowInput={
  const appleMobile=/iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
  const asset={
   motor:'./sound-motor74.wav',combustion:'./sound-combustion75.wav',air:'./sound-air74.wav',land:'./sound-land74.wav',
-  crash:'./sound-crash74.wav',scrape:'./sound-scrape74.wav'
+  crash:'./sound-crash74.wav',scrape:'./sound-scrape74.wav',pop:'./sound-confetti81.wav'
  };
  const clamp=(v,min=0,max=1)=>Math.max(min,Math.min(max,Number(v)||0));
  let state={enabled:true,volume:.7,speed:0,throttle:0,scraping:false,bike:false,riding:false,combustion:false};
@@ -453,7 +453,7 @@ window.StreetFlowInput={
     if(!enabledNow())pendingEffect=null;
     apply();hitScrape(old,play);
    },
-   effect(kind,volume){play(Number(kind)===1?'crash':'land',volume)},
+   effect(kind,volume){play(Number(kind)===2?'pop':Number(kind)===1?'crash':'land',volume)},
    silence(){forceSilent=true;state.riding=false;pendingEffect=null;apply()}
   };
   return;
@@ -497,7 +497,7 @@ window.StreetFlowInput={
    a.addEventListener?.('error',()=>{slot.blocked=true;if(selectedKey()===key)showButton()});
   }
   if(!fx.land){
-   for(const name of ['land','crash','scrape'])fx[name]=makeAudio(asset[name],false);
+   for(const name of ['land','crash','scrape','pop'])fx[name]=makeAudio(asset[name],false);
   }
  }
  function volume(a,v){
@@ -625,7 +625,7 @@ window.StreetFlowInput={
    }else if(wasWanted&&!wanted())generation++;
    sync();hitScrape(old,playEffect);
   },
-  effect(kind,v){playEffect(Number(kind)===1?'crash':'land',v)},
+  effect(kind,v){playEffect(Number(kind)===2?'pop':Number(kind)===1?'crash':'land',v)},
   silence(){generation++;state.riding=false;forceSilent=true;testUntil=0;clearTimeout(testTimer);pauseAllMotors();stopEffects();showButton()}
  };
 })();
@@ -947,7 +947,7 @@ if(flowIsIPhone&&flowCanvas){
  const originalFocus=flowCanvas.focus.bind(flowCanvas);
  flowCanvas.focus=(options)=>originalFocus({...options,preventScroll:true});
 }
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"play","experimentalVK":true,"mainPack":"play-v80.pck","fileSizes":{"play-v80.pck":673312,"play.wasm":39514754},"focusCanvas":false,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"play","experimentalVK":true,"mainPack":"play-v81.pck","fileSizes":{"play-v81.pck":686320,"play.wasm":39514754},"focusCanvas":false,"gdextensionLibs":[],"godotPoolSize":4};
 GODOT_CONFIG.focusCanvas=!flowIsIPhone;
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
